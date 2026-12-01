@@ -790,3 +790,374 @@ body {
     animation: none;
   }
 }
+
+
+/* ============================================================
+   BOARDRIDERS — BLOCK 75.3
+   STOREFRONT UX / FULLSCREEN SEARCH / SORTING
+   ============================================================ */
+
+.store753-catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  min-height: 46px;
+  margin-bottom: 26px;
+  padding-bottom: 16px;
+
+  border-bottom: 1px solid #e7e7e7;
+}
+
+.store753-results-count {
+  color: #828b8d;
+  font-size: 13px;
+}
+
+.store753-sort {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  color: #111;
+  font-size: 13px;
+}
+
+.store753-sort > span {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.store753-sort > select {
+  min-height: 44px;
+  min-width: 190px;
+
+  padding: 0 32px 0 12px;
+
+  border: 1px solid #ced4d7;
+  border-radius: 0;
+
+  background-color: #fff;
+  color: #111;
+
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.store753-sort > select:hover,
+.store753-sort > select:focus-visible {
+  border-color: #111;
+}
+
+/* FULLSCREEN SEARCH */
+
+.store75-search-dialog.store753-search-dialog {
+  position: fixed;
+  inset: 0;
+
+  width: 100%;
+  height: 100dvh;
+
+  max-width: none;
+  max-height: none;
+
+  margin: 0;
+  padding: 0;
+
+  border: 0;
+  border-radius: 0;
+
+  background: #fff;
+  color: #111;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  overscroll-behavior: contain;
+
+  box-shadow: none;
+}
+
+html:has(.store753-search-dialog[open]) {
+  overflow: hidden;
+}
+
+.store753-search-dialog::backdrop {
+  background: #fff;
+}
+
+.store753-search-dialog .store75-dialog-body {
+  display: grid;
+  align-content: start;
+
+  width: 100%;
+  max-width: 1360px;
+
+  min-height: 100dvh;
+
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+
+  gap: 24px;
+}
+
+.store753-search-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  min-height: 60px;
+  padding-bottom: 24px;
+
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.store753-search-dialog .store75-dialog-head {
+  gap: 20px;
+}
+
+.store753-search-dialog .store75-dialog-head h2 {
+  font-size: clamp(25px, 4vw, 40px);
+  font-weight: 750;
+}
+
+.store753-search-dialog .store75-dialog-head > button {
+  width: 48px;
+  height: 48px;
+
+  background: transparent;
+  font-size: 36px;
+  font-weight: 400;
+
+  transition: background 160ms ease;
+}
+
+.store753-search-dialog
+.store75-dialog-head > button:hover {
+  background: #f2f2f2;
+}
+
+.store753-search-dialog .store75-search {
+  width: 100%;
+  max-width: none;
+}
+
+.store753-search-dialog .store75-search > input {
+  min-height: 68px;
+
+  border: 1px solid #111;
+  font-size: 18px;
+}
+
+.store753-search-dialog .store75-search-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  align-items: stretch;
+  gap: 28px;
+}
+
+.store753-search-dialog .store75-search-result {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+
+  min-width: 0;
+  gap: 14px;
+
+  padding: 0 0 18px;
+
+  border-bottom: 1px solid #e8e8e8;
+
+  transition: opacity 160ms ease;
+}
+
+.store753-search-dialog .store75-search-result:hover {
+  background: transparent;
+  opacity: 0.8;
+}
+
+.store753-search-dialog .store75-result-image {
+  width: 100%;
+  height: auto;
+
+  aspect-ratio: 4 / 4.5;
+
+  background: #f7f7f7;
+  overflow: hidden;
+}
+
+.store753-search-dialog .store75-result-image > img {
+  width: 100%;
+  height: 100%;
+
+  padding: 12px;
+
+  object-fit: contain;
+
+  transition: transform 200ms ease;
+}
+
+.store753-search-dialog
+.store75-search-result:hover
+.store75-result-image > img {
+  transform: scale(1.035);
+}
+
+.store753-search-dialog .store75-search-result small {
+  font-size: 12px;
+}
+
+.store753-search-dialog .store75-search-result strong {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.store753-search-dialog
+.store75-search-result > div:nth-child(2) > span {
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.store753-search-dialog .store75-black-button {
+  justify-self: center;
+
+  width: min(100%, 420px);
+  min-height: 52px;
+
+  margin-top: 12px;
+
+  text-align: center;
+}
+
+/* TABLET */
+
+@media (max-width: 900px) {
+  .store753-search-dialog .store75-search-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 640px) {
+  .store753-catalog-toolbar {
+    gap: 10px;
+
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+  }
+
+  .store753-results-count {
+    font-size: 11px;
+  }
+
+  .store753-sort {
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .store753-sort > span {
+    display: none;
+  }
+
+  .store753-sort > select {
+    min-width: 145px;
+    min-height: 40px;
+
+    font-size: 12px;
+  }
+
+  .store753-search-dialog .store75-dialog-body {
+    padding: 18px 16px 32px;
+    gap: 18px;
+  }
+
+  .store753-search-brand {
+    min-height: 48px;
+    padding-bottom: 18px;
+  }
+
+  .store753-search-brand img {
+    width: 175px;
+  }
+
+  .store753-search-dialog .store75-search > input {
+    min-height: 56px;
+    font-size: 14px;
+  }
+
+  .store753-search-dialog .store75-search-results {
+    gap: 14px;
+  }
+
+  .store753-search-dialog .store75-search-result {
+    gap: 10px;
+  }
+
+  .store753-search-dialog .store75-search-result strong {
+    font-size: 13px;
+  }
+
+  .store753-search-dialog
+  .store75-search-result > div:nth-child(2) > span {
+    font-size: 14px;
+  }
+}
+
+
+/* BLOCK 75.3 — GLOBAL SEARCH AUDIENCES */
+
+.store753-search-audiences {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+
+  overflow-x: auto;
+
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.store753-search-audiences > button {
+  flex-shrink: 0;
+
+  padding: 12px 4px 15px;
+
+  border-bottom: 3px solid transparent;
+
+  background: transparent;
+  color: #828b8d;
+
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  cursor: pointer;
+
+  transition:
+          color 160ms ease,
+          border-color 160ms ease;
+}
+
+.store753-search-audiences > button:hover {
+  color: #111;
+}
+
+.store753-search-audiences > button.is-active {
+  color: #111;
+  border-bottom-color: #111;
+}
+
+@media (max-width: 640px) {
+  .store753-search-audiences {
+    gap: 18px;
+  }
+
+  .store753-search-audiences > button {
+    font-size: 13px;
+    padding-bottom: 12px;
+  }
+}

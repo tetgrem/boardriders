@@ -64,7 +64,9 @@ export default async function BrandStrip({
                 - (bIndex < 0 ? 1000 : bIndex)
             );
         })
-        .slice(0, 10);
+    if (featured.length === 0) {
+        return null;
+    }
 
     return (
         <nav

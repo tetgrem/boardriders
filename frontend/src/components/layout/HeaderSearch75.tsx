@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-
+import Image from "next/image";
 import {
     useEffect,
     useRef,
@@ -16,6 +16,7 @@ import {
     type CatalogPage,
     type Locale,
     type ProductSummary,
+    type CatalogAudience752,
 } from "@/lib/catalog";
 
 import {
@@ -28,11 +29,11 @@ import {
 
 export default function HeaderSearch75({
                                            locale,
-                                           audience = "all",
+                                           audiences = [],
                                            compact = false,
                                        }: {
     locale: Locale;
-    audience?: string;
+    audiences?: CatalogAudience752[];
     compact?: boolean;
 }) {
     const uk = locale === "uk";
@@ -43,6 +44,8 @@ export default function HeaderSearch75({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
+    const [searchAudience, setSearchAudience] =
+        useState("all");
 
     const [items, setItems] =
         useState<ProductSummary[]>([]);
@@ -61,6 +64,7 @@ export default function HeaderSearch75({
         setOpen(false);
         setQuery("");
         setSearch("");
+        setSearchAudience("all");
         setItems([]);
         setLoading(false);
         setError(null);
@@ -89,7 +93,7 @@ export default function HeaderSearch75({
 
         const params = new URLSearchParams({
             locale,
-            audience,
+            audience: searchAudience,
             q: search,
             per_page: "6",
         });
@@ -130,7 +134,7 @@ export default function HeaderSearch75({
             live = false;
             controller.abort();
         };
-    }, [open, search, locale, uk, audience]);
+    }, [open, search, locale, uk, searchAudience]);
 
     const waiting = query.trim() !== search;
 
@@ -172,7 +176,7 @@ export default function HeaderSearch75({
 
             <dialog
                 ref={dialogRef}
-                className="store75-search-dialog"
+                className="store75-search-dialog store753-search-dialog"
                 aria-label={
                     uk ? "Пошук товарів" : "Поиск товаров"
                 }
@@ -194,6 +198,15 @@ export default function HeaderSearch75({
                 }}
             >
                 <div className="store75-dialog-body">
+                    <div className="store753-search-brand">
+                        <Image
+                            src="/brand/boardriders-logo.png"
+                            alt="BOARDRIDERS"
+                            width={243}
+                            height={50}
+                            className="h-auto w-[210px] object-contain"
+                        />
+                    </div>
 
                     <div className="store75-dialog-head">
                         <h2>
@@ -219,6 +232,56 @@ export default function HeaderSearch75({
                         onChange={setQuery}
                         onSearch={apply}
                     />
+
+                    <div
+                        className="store753-search-audiences"
+                        role="group"
+                        aria-label={
+                            uk
+                                ? "Аудиторія пошуку"
+                                : "Аудитория поиска"
+                        }
+                    >
+                        {[
+                            {
+                                id: 0,
+                                slug: "all",
+                                name: uk
+                                    ? "Усі товари"
+                                    : "Все товары",
+                            },
+                            ...audiences.filter(
+                                (item) => item.slug !== "all"
+                            ),
+                        ].map((item) => (
+                            <button
+                                key={item.slug}
+                                type="button"
+                                aria-pressed={
+                                    searchAudience === item.slug
+                                }
+                                className={
+                                    searchAudience === item.slug
+                                        ? "is-active"
+                                        : ""
+                                }
+                                onClick={() => {
+                                    if (
+                                        searchAudience === item.slug
+                                    ) return;
+
+                                    setItems([]);
+                                    setError(null);
+
+                                    setLoading(search !== "");
+
+                                    setSearchAudience(item.slug);
+                                }}
+                            >
+                                {item.name}
+                            </button>
+                        ))}
+                    </div>
 
                     {query.trim() === "" && (
                         <p className="store75-muted">
@@ -303,8 +366,6 @@ export default function HeaderSearch75({
                                             )}
                                         </span>
                                     </div>
-
-                                    <span aria-hidden="true">›</span>
                                 </Link>
                             ))}
                         </div>
@@ -313,7 +374,7 @@ export default function HeaderSearch75({
                     {query.trim() !== "" && (
                         <Link
                             href={catalogUrl75(locale, {
-                                audience,
+                                audience: searchAudience,
                                 q: query.trim(),
                             })}
                             className="store75-black-button"

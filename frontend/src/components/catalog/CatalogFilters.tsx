@@ -10,7 +10,6 @@ import type {
     CatalogBrand,
     CatalogDirectory75,
     CatalogFilters as Filters,
-    CatalogSort,
     Locale,
 } from "@/lib/catalog";
 
@@ -269,36 +268,7 @@ export default function CatalogFilters({
                     )}
                 </div>
 
-                <label>
-                    {uk ? "Сортування" : "Сортировка"}
 
-                    <select
-                        value={filters.sort ?? "newest"}
-                        onChange={(event) => {
-                            onChange({
-                                sort: event.target.value as CatalogSort,
-                            });
-                        }}
-                    >
-                        <option value="newest">
-                            {uk
-                                ? "Останні додані"
-                                : "Последние добавленные"}
-                        </option>
-
-                        <option value="price_asc">
-                            {uk
-                                ? "Спочатку дешевші"
-                                : "Сначала дешёвые"}
-                        </option>
-
-                        <option value="price_desc">
-                            {uk
-                                ? "Спочатку дорожчі"
-                                : "Сначала дорогие"}
-                        </option>
-                    </select>
-                </label>
 
                 <label className="store75-check">
                     <input

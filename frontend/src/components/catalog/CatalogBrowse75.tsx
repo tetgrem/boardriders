@@ -16,6 +16,7 @@ import {
 } from "react";
 
 import ProductCard from "./ProductCard";
+import CatalogSort753 from "./CatalogSort753";
 import CatalogFilters from "./CatalogFilters";
 import StoreSearch75 from "./StoreSearch75";
 
@@ -303,15 +304,6 @@ export default function CatalogBrowse75({
                         )}
                     </div>
 
-                    <span role="status" aria-live="polite">
-                        {loading || waiting
-                            ? (uk ? "Оновлюємо..." : "Обновляем...")
-                            : (
-                                `${uk
-                                    ? "На цій сторінці"
-                                    : "На этой странице"}: ${page?.data.length ?? 0}`
-                            )}
-                    </span>
                 </div>
 
                 <div className="store75-catalog-search">
@@ -364,6 +356,31 @@ export default function CatalogBrowse75({
                         aria-label={uk ? "Товари" : "Товары"}
                         aria-busy={loading || waiting}
                     >
+                        <div className="store753-catalog-toolbar">
+    <span
+        className="store753-results-count"
+        role="status"
+        aria-live="polite"
+    >
+        {loading || waiting
+            ? (uk
+                ? "Оновлюємо..."
+                : "Обновляем...")
+            : (
+                `${uk
+                    ? "На сторінці"
+                    : "На странице"}: ${page?.data.length ?? 0}`
+            )}
+    </span>
+
+                            <CatalogSort753
+                                locale={locale}
+                                value={filters.sort ?? "newest"}
+                                onChange={(sort) => {
+                                    apply({ sort });
+                                }}
+                            />
+                        </div>
 
                         {error && (
                             <div className="store75-empty">
