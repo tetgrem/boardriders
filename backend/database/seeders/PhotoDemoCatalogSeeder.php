@@ -104,7 +104,7 @@ class PhotoDemoCatalogSeeder extends Seeder
                 }
                 $credit = 'Photo: ' . $author . ' | '
                     . 'https://commons.wikimedia.org/wiki/File:' . rawurlencode(str_replace(' ', '_', $file))
-                    . ' | ' . $license . ' | Original photo, unmodified.';
+                    . ' | ' . $license . ' | Photo from Wikimedia Commons; resized rendition where applicable.';
                 $brandId = $this->brandId($brand);
                 $productId = $this->productId($key, $brandId, 'ДЕМО: ' . $uk, 'ДЕМО: ' . $ru, $credit);
                 CatalogAudiences751::syncProduct($productId, array_map(
@@ -209,17 +209,29 @@ class PhotoDemoCatalogSeeder extends Seeder
             throw new RuntimeException("Некоректний існуючий файл: {$path}");
         }
 
-        // Wikimedia's original media path is determined by the filename MD5.
+        // Use Wikimedia's published 1280px rendition for the oversized photo.
+        // Other originals have been checked against the existing limits.
         $name = str_replace(' ', '_', $file);
         $hash = md5($name);
-        $url = 'https://upload.wikimedia.org/wikipedia/commons/'
-            . $hash[0] . '/' . substr($hash, 0, 2) . '/' . rawurlencode($name);
+        $relative = $hash[0] . '/' . substr($hash, 0, 2) . '/' . rawurlencode($name);
+
+        $url = $file === 'Nike Air Force 1 Browns.jpg'
+            ? 'https://thumb.wikimedia.org/wikipedia/commons/thumb/'
+                . $relative . '/1280px-' . rawurlencode($name)
+            : 'https://upload.wikimedia.org/wikipedia/commons/' . $relative;
+
         $response = Http::withHeaders([
-            'User-Agent' => 'BoardridersLocalDemo/1.0 (https://github.com/tetgrem/boardriders)',
-        ])->connectTimeout(15)->timeout(60)->retry(2, 1500)->get($url)->throw();
+            'User-Agent' => 'BoardridersLocalDemo/1.1 (https://github.com/tetgrem/boardriders)',
+        ])->connectTimeout(15)->timeout(90)->retry(3, 2000)->get($url)->throw();
+
         $bytes = $response->body();
         if (! $this->validJpeg($bytes)) {
-            throw new RuntimeException("Не вдалося отримати JPEG: {$file}");
+            $info = @getimagesizefromstring($bytes);
+            $dimensions = $info === false ? 'unknown' : $info[0] . 'x' . $info[1];
+            throw new RuntimeException(
+                "Не вдалося отримати JPEG: {$file} ("
+                . strlen($bytes) . " bytes, {$dimensions})"
+            );
         }
         if (! $disk->put($path, $bytes)) {
             throw new RuntimeException("Не вдалося зберегти фото: {$path}");
