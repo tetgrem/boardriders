@@ -12,8 +12,19 @@ import {
     type ProductSummary,
 } from "@/lib/catalog";
 
+import {
+    catalogUrl75,
+} from "@/lib/catalog75";
+
+import {
+    requireAudience752,
+} from "@/lib/storefrontServer752";
+
 type PageProps = {
-    params: Promise<{ locale: string }>;
+    params: Promise<{
+        locale: string;
+        audience?: string;
+    }>;
 };
 
 function tr(locale: Locale, uk: string, ru: string): string {
@@ -29,14 +40,27 @@ export default function HomePage({ params }: PageProps) {
 }
 
 async function HomeContent({ params }: PageProps) {
-    const { locale: routeLocale } = await params;
+    const {
+        locale: routeLocale,
+        audience: routeAudience,
+    } = await params;
 
     if (routeLocale !== "uk" && routeLocale !== "ru") {
         notFound();
     }
 
     const locale: Locale = routeLocale;
-    const catalogHref = `/${locale}/products`;
+
+    const audienceInfo = await requireAudience752(
+        locale,
+        routeAudience ?? "all",
+    );
+
+    const audience = audienceInfo.slug;
+
+    const catalogHref = catalogUrl75(locale, {
+        audience,
+    });
 
     return (
         <main className="min-h-screen bg-white text-black">
@@ -58,7 +82,9 @@ async function HomeContent({ params }: PageProps) {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
                     <div className="absolute bottom-10 left-0 max-w-[94%] bg-black px-5 py-4 text-white sm:bottom-[76px] sm:px-[30px] sm:py-[17px]">
                         <h1 className="text-[25px] font-black uppercase leading-tight tracking-tight sm:text-[37px] xl:text-[48px]">
-                            WINTER COLLECTION
+                            {audience === "all"
+                                ? "WINTER COLLECTION"
+                                : audienceInfo.name}
                         </h1>
                     </div>
                 </Link>
@@ -66,7 +92,10 @@ async function HomeContent({ params }: PageProps) {
 
             {/* Brand logos are composed from the image fills of the Figma Group 3. */}
             <div className="mx-auto mt-[48px] max-w-[1360px] overflow-hidden px-4 xl:px-0">
-                <BrandStrip locale={locale} />
+                <BrandStrip
+                    locale={locale}
+                    audience={audience}
+                />
             </div>
 
             {/* The two promo blocks correspond to Figma Group 50. */}
@@ -89,7 +118,10 @@ async function HomeContent({ params }: PageProps) {
             </section>
 
             <Suspense fallback={<ProductsLoading locale={locale} />}>
-                <ProductSections locale={locale} />
+                <ProductSections
+                    locale={locale}
+                    audience={audience}
+                />
             </Suspense>
 
             {/* Editorial block from the Main Figma frame. Not a live blog yet. */}
@@ -212,20 +244,24 @@ function PromoTile({
 
 async function ProductSections({
                                    locale,
+                                   audience,
                                }: {
     locale: Locale;
+    audience: string;
 }) {
     const [
         newest,
         discounted,
     ] = await Promise.allSettled([
         getCatalogPage(locale, {
+            audience,
             sort: "newest",
             perPage: 8,
             onlyInStock: true,
         }),
 
         getCatalogPage(locale, {
+            audience,
             sale: true,
             onlyInStock: true,
             perPage: 8,
@@ -246,6 +282,7 @@ async function ProductSections({
         <>
             {newest.status === "fulfilled" ? (
                 <ProductGrid
+                    audience={audience}
                     locale={locale}
                     title={tr(
                         locale,
@@ -273,7 +310,10 @@ async function ProductSections({
             <section className="mx-auto mt-[95px] max-w-[1360px] px-4 xl:px-0">
 
                 <Link
-                    href={`/${locale}/products?brand=dc-shoes`}
+                    href={catalogUrl75(locale, {
+                        audience,
+                        brand: "dc-shoes",
+                    })}
                     className="group relative block h-[260px] overflow-hidden rounded-md sm:h-[395px]"
                 >
                     <Image
@@ -309,6 +349,7 @@ async function ProductSections({
 
             {saleProducts.length > 0 && (
                 <ProductGrid
+                    audience={audience}
                     locale={locale}
                     title={tr(
                         locale,
@@ -316,12 +357,17 @@ async function ProductSections({
                         "Распродажа"
                     )}
                     products={saleProducts.slice(0, 4)}
-                    href={`/${locale}/products?sale=1&in_stock=1`}
+                    href={catalogUrl75(locale, {
+                        audience,
+                        sale: true,
+                        onlyInStock: true,
+                    })}
                 />
             )}
 
             {products.length > 4 && (
                 <ProductGrid
+                    audience={audience}
                     locale={locale}
                     title={tr(
                         locale,
@@ -337,11 +383,13 @@ async function ProductSections({
 
 function ProductGrid({
                          locale,
+                         audience,
                          title,
                          products,
                          href,
                      }: {
     locale: Locale;
+    audience: string;
     title: string;
     products: ProductSummary[];
     href?: string;
@@ -351,7 +399,9 @@ function ProductGrid({
             <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
                 <h2 className="text-[30px] font-bold sm:text-[32px]">{title}</h2>
                 <Link
-                    href={href ?? `/${locale}/products`}
+                    href={href ?? catalogUrl75(locale, {
+                        audience,
+                    })}
                     className="text-sm font-semibold underline underline-offset-4 hover:text-neutral-600"
                 >
                     {tr(locale, "Усі товари", "Все товары")} ↗

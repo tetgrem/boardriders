@@ -28,9 +28,11 @@ import {
 
 export default function HeaderSearch75({
                                            locale,
+                                           audience = "all",
                                            compact = false,
                                        }: {
     locale: Locale;
+    audience?: string;
     compact?: boolean;
 }) {
     const uk = locale === "uk";
@@ -87,6 +89,7 @@ export default function HeaderSearch75({
 
         const params = new URLSearchParams({
             locale,
+            audience,
             q: search,
             per_page: "6",
         });
@@ -127,7 +130,7 @@ export default function HeaderSearch75({
             live = false;
             controller.abort();
         };
-    }, [open, search, locale, uk]);
+    }, [open, search, locale, uk, audience]);
 
     const waiting = query.trim() !== search;
 
@@ -310,6 +313,7 @@ export default function HeaderSearch75({
                     {query.trim() !== "" && (
                         <Link
                             href={catalogUrl75(locale, {
+                                audience,
                                 q: query.trim(),
                             })}
                             className="store75-black-button"

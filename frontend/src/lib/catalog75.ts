@@ -53,6 +53,7 @@ export function readCatalog75(
     query: QuerySource
 ): CatalogFilters {
     const rawBrand = query.get("brand") ?? "";
+    const rawAudience = query.get("audience") ?? "";
     const rawSize = query.get("size_eu") ?? "";
     const rawSort = query.get("sort");
 
@@ -78,6 +79,11 @@ export function readCatalog75(
     const cursor = query.get("cursor");
 
     return {
+        audience:
+            rawAudience.length <= 64
+            && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawAudience)
+                ? rawAudience
+                : undefined,
         q: (query.get("q") ?? "")
             .trim()
             .slice(0, 100) || undefined,
@@ -120,6 +126,9 @@ export function catalogParams75(
 ): URLSearchParams {
     const query = new URLSearchParams();
 
+    if (filters.audience) {
+        query.set("audience", filters.audience);
+    }
     if (filters.q) query.set("q", filters.q);
 
     if (filters.brand) {
@@ -177,9 +186,20 @@ export function catalogUrl75(
     locale: Locale,
     filters: CatalogFilters = {}
 ): string {
-    const query = catalogParams75(filters).toString();
+    const params = catalogParams75(filters);
 
-    return `/${locale}/products${query ? `?${query}` : ""}`;
+    // Аудиторія є частиною URL, а не query string.
+    params.delete("audience");
+
+    const audience = filters.audience ?? "all";
+
+    const path = audience === "all"
+        ? `/${locale}/products`
+        : `/${locale}/${encodeURIComponent(audience)}/products`;
+
+    const query = params.toString();
+
+    return `${path}${query ? `?${query}` : ""}`;
 }
 
 export function orderedCategories75(

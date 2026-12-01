@@ -197,6 +197,7 @@ export type CatalogSort =
 
 export type CatalogFilters = {
     brand?: string;
+    audience?: string;
     categoryId?: number;
     q?: string;
     sizeEu?: string;
@@ -287,6 +288,10 @@ export async function getCatalogPage(
         params.set("brand", filters.brand);
     }
 
+    if (filters.audience) {
+        params.set("audience", filters.audience);
+    }
+
     if (filters.onlyInStock) {
         params.set("in_stock", "1");
     }
@@ -318,11 +323,18 @@ export async function getCatalogPage(
     return (await response.json()) as CatalogPage;
 }
 
-export async function getCatalogBrands(): Promise<CatalogBrand[]> {
+export async function getCatalogBrands(
+    audience: string = "all",
+): Promise<CatalogBrand[]> {
+    const params = new URLSearchParams({
+        audience,
+    });
+
     const response = await fetch(
-        `${API_URL}/api/v1/catalog/brands`,
+        `${API_URL}/api/v1/catalog/brands?${params}`,
         {
             cache: "no-store",
+            signal: AbortSignal.timeout(12000),
             headers: {
                 Accept: "application/json",
             },
@@ -331,7 +343,7 @@ export async function getCatalogBrands(): Promise<CatalogBrand[]> {
 
     if (!response.ok) {
         throw new Error(
-            `Laravel brands API error: ${response.status}`,
+            `Laravel brands API error: ${response.status}`
         );
     }
 
@@ -342,10 +354,16 @@ export async function getCatalogBrands(): Promise<CatalogBrand[]> {
     return body.data;
 }
 
+
+
 export async function getCatalogDirectory75(
-    locale: Locale
+    locale: Locale,
+    audience: string = "all",
 ): Promise<CatalogDirectory75> {
-    const params = new URLSearchParams({ locale });
+    const params = new URLSearchParams({
+        locale,
+        audience,
+    });
 
     const response = await fetch(
         `${API_URL}/api/v1/catalog/filters?${params}`,
@@ -366,6 +384,49 @@ export async function getCatalogDirectory75(
 
     const body = await response.json() as {
         data: CatalogDirectory75;
+    };
+
+    return body.data;
+}
+
+
+// ======================================================
+// BLOCK 75.2 — PUBLIC AUDIENCES
+// ======================================================
+
+export type CatalogAudience752 = {
+    id: number;
+    slug: string;
+    name: string;
+    sort_order: number;
+};
+
+export async function getCatalogAudiences752(
+    locale: Locale,
+): Promise<CatalogAudience752[]> {
+    const params = new URLSearchParams({
+        locale,
+    });
+
+    const response = await fetch(
+        `${API_URL}/api/v1/catalog/audiences?${params}`,
+        {
+            cache: "no-store",
+            signal: AbortSignal.timeout(12000),
+            headers: {
+                Accept: "application/json",
+            },
+        },
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Catalog audiences API error: ${response.status}`
+        );
+    }
+
+    const body = await response.json() as {
+        data: CatalogAudience752[];
     };
 
     return body.data;

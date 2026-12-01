@@ -7,6 +7,14 @@ import {
     type Locale,
 } from "@/lib/catalog";
 
+import {
+    catalogUrl75,
+} from "@/lib/catalog75";
+
+import {
+    storefrontBrands752,
+} from "@/lib/storefront752";
+
 export const figmaBrands = [
     { slug: "roxy", name: "Roxy" },
     { slug: "element", name: "Element" },
@@ -22,13 +30,15 @@ export const figmaBrands = [
 
 export default async function BrandStrip({
                                              locale,
+                                             audience = "all",
                                          }: {
     locale: Locale;
+    audience?: string;
 }) {
     let brands: CatalogBrand[] = [];
 
     try {
-        brands = await getCatalogBrands();
+        brands = await getCatalogBrands(audience);
     } catch {
         // Do not show nonexistent brands when the API is unavailable.
     }
@@ -69,8 +79,12 @@ export default async function BrandStrip({
                             <Link
                                 key={brand.id}
                                 href={
-                                    `/${locale}/brands/`
-                                    + encodeURIComponent(brand.slug)
+                                    audience === "all"
+                                        ? `/${locale}/brands/${encodeURIComponent(brand.slug)}`
+                                        : catalogUrl75(locale, {
+                                            audience,
+                                            brand: brand.slug,
+                                        })
                                 }
                                 title={brand.name}
                                 className="flex h-[84px] min-w-0 items-center justify-center rounded-sm px-3 transition-opacity hover:opacity-60"
@@ -98,7 +112,7 @@ export default async function BrandStrip({
 
             <div className="mt-5 flex justify-end">
                 <Link
-                    href={`/${locale}/brands`}
+                    href={storefrontBrands752(locale, audience)}
                     className="text-sm font-semibold underline underline-offset-4"
                 >
                     {uk ? "Усі бренди" : "Все бренды"}

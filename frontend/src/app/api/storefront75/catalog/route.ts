@@ -11,6 +11,7 @@ import {
 
 const allowed = new Set([
     "locale",
+    "audience",
     "q",
     "brand",
     "category_id",
@@ -59,6 +60,26 @@ export async function GET(request: Request) {
         return NextResponse.json(
             { message: "Invalid locale" },
             { status: 422 }
+        );
+    }
+    
+    const audience = params.get("audience");
+
+    if (
+        audience !== null
+        && (
+            audience.length > 64
+            || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(audience)
+        )
+    ) {
+        return NextResponse.json(
+            { message: "Invalid audience" },
+            {
+                status: 422,
+                headers: {
+                    "Cache-Control": "no-store",
+                },
+            },
         );
     }
 

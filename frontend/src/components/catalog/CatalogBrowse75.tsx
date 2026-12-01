@@ -2,6 +2,13 @@
 
 import Link from "next/link";
 
+import { useRouter } from "next/navigation";
+
+import {
+    storefrontHome752,
+    storefrontCategory752,
+} from "@/lib/storefront752";
+
 import {
     useEffect,
     useRef,
@@ -31,6 +38,8 @@ type Props = {
     directory: CatalogDirectory75;
     initialFilters: Filters;
     initialPage: CatalogPage;
+    audienceName?: string;
+    categorySlug?: string;
 };
 
 export default function CatalogBrowse75({
@@ -39,8 +48,42 @@ export default function CatalogBrowse75({
                                             directory,
                                             initialFilters,
                                             initialPage,
+                                            audienceName,
+                                            categorySlug,
                                         }: Props) {
     const uk = locale === "uk";
+
+    const router = useRouter();
+
+    const audience =
+        initialFilters.audience ?? "all";
+
+    function browseUrl(next: Filters): string {
+        if (
+            categorySlug
+            && next.categoryId === initialFilters.categoryId
+        ) {
+            const params = catalogParams75(next);
+
+            params.delete("audience");
+            params.delete("category_id");
+
+            const path = storefrontCategory752(
+                locale,
+                audience,
+                categorySlug,
+            );
+
+            const query = params.toString();
+
+            return `${path}${query ? `?${query}` : ""}`;
+        }
+
+        return catalogUrl75(locale, {
+            ...next,
+            audience,
+        });
+    }
 
     const [filters, setFilters] =
         useState<Filters>(initialFilters);
@@ -85,7 +128,10 @@ export default function CatalogBrowse75({
 
             ...patch,
 
-            // New search or filter always begins from page one.
+            // Аудиторія не змінюється фільтрами.
+            audience,
+
+            // Нові фільтри починаються з першої сторінки.
             cursor: undefined,
         };
 
@@ -99,6 +145,20 @@ export default function CatalogBrowse75({
 
         if (before === after) return;
 
+// При переході до іншої категорії виходимо
+// зі сторінки конкретної категорії.
+        if (
+            categorySlug
+            && next.categoryId !== initialFilters.categoryId
+        ) {
+            router.replace(
+                catalogUrl75(locale, next),
+                { scroll: false },
+            );
+
+            return;
+        }
+
         changedRef.current = true;
 
         filtersRef.current = next;
@@ -111,7 +171,7 @@ export default function CatalogBrowse75({
         window.history.replaceState(
             null,
             "",
-            catalogUrl75(locale, next)
+            browseUrl(next)
         );
     }
 
@@ -207,13 +267,13 @@ export default function CatalogBrowse75({
             <div className="store75-container">
 
                 <nav className="store75-breadcrumb">
-                    <Link href={`/${locale}`}>
+                    <Link href={storefrontHome752(locale, audience)}>
                         {uk ? "Головна" : "Главная"}
                     </Link>
 
                     <span>/</span>
 
-                    <Link href={catalogUrl75(locale)}>
+                    <Link href={catalogUrl75(locale, { audience })}>
                         {uk ? "Каталог" : "Каталог"}
                     </Link>
 
@@ -227,7 +287,12 @@ export default function CatalogBrowse75({
 
                 <div className="store75-catalog-head">
                     <div>
-                        <small>BOARDRIDERS</small>
+                        <small>
+                            BOARDRIDERS
+                            {audience !== "all" && audienceName
+                                ? ` · ${audienceName}`
+                                : ""}
+                        </small>
 
                         <h1>{title}</h1>
 
@@ -391,7 +456,7 @@ export default function CatalogBrowse75({
 
                                     {page.meta.previous_cursor ? (
                                         <Link
-                                            href={catalogUrl75(locale, {
+                                            href={browseUrl({
                                                 ...filters,
                                                 cursor: page.meta.previous_cursor,
                                             })}
@@ -403,7 +468,7 @@ export default function CatalogBrowse75({
 
                                     {page.meta.next_cursor && (
                                         <Link
-                                            href={catalogUrl75(locale, {
+                                            href={browseUrl({
                                                 ...filters,
                                                 cursor: page.meta.next_cursor,
                                             })}

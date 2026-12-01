@@ -7,12 +7,21 @@ import { useCartCount } from "@/lib/cart";
 import HeaderSearch75 from "./HeaderSearch75";
 
 import type {
+    CatalogAudience752,
     CatalogCategory75,
 } from "@/lib/catalog";
 
 import {
     catalogUrl75,
+    orderedCategories75,
 } from "@/lib/catalog75";
+
+import {
+    AUDIENCE_COOKIE_752,
+    storefrontHome752,
+    storefrontCategory752,
+    storefrontBrands752,
+} from "@/lib/storefront752";
 
 type Locale = "uk" | "ru";
 type IconName = "user" | "heart" | "cart" | "search" | "menu" | "close";
@@ -76,61 +85,153 @@ function ComingSoon({
 
 export default function SiteHeader({
                                        locale,
+                                       audience = "all",
+                                       audiences,
                                        categories,
+                                       rememberAudience = false,
                                    }: {
     locale: Locale;
+    audience?: string;
+    audiences: CatalogAudience752[];
     categories: CatalogCategory75[];
+    rememberAudience?: boolean;
 }) {
     const ru = locale === "ru";
     const cartCount = useCartCount();
 
     const [menuOpen, setMenuOpen] = useState(false);
-    const catalogHref = `/${locale}/products`;
-    const homeHref = `/${locale}`;
-    const navigation = [
+
+    const homeHref =
+        storefrontHome752(locale, audience);
+
+    const allCategories =
+        orderedCategories75(categories);
+
+    const tabs = [
+        ...audiences.filter(
+            (item) => item.slug !== "all"
+        ),
+        {
+            id: 0,
+            slug: "all",
+            name: ru ? "Для всех" : "Для всіх",
+            sort_order: 999999,
+        },
+    ];
+
+    function descendants(categoryId: number) {
+        const index = allCategories.findIndex(
+            (item) => item.id === categoryId
+        );
+
+        if (index < 0) return [];
+
+        const result: CatalogCategory75[] = [];
+
+        for (
+            let i = index + 1;
+            i < allCategories.length;
+            i++
+        ) {
+            if (allCategories[i].depth === 0) {
+                break;
+            }
+
+            result.push(allCategories[i]);
+        }
+
+        return result;
+    }
+
+    const navigation: {
+        key: string;
+        label: string;
+        href: string;
+        sale: boolean;
+        children?: CatalogCategory75[];
+    }[] = [
         {
             key: "new",
             label: "Новинки",
             href: catalogUrl75(locale, {
+                audience,
                 sort: "newest",
             }),
             sale: false,
         },
 
-        ...categories
-            .filter((category) =>
-                category.parent_id === null
-            )
-            .map((category) => ({
-                key: `category-${category.id}`,
-                label: category.name,
+        ...allCategories
+            .filter((item) => item.parent_id === null)
+            .map((item) => ({
+                key: `category-${item.id}`,
+                label: item.name,
 
-                href: catalogUrl75(locale, {
-                    categoryId: category.id,
-                }),
+                href: storefrontCategory752(
+                    locale,
+                    audience,
+                    item.slug,
+                ),
 
                 sale: false,
+                children: descendants(item.id),
             })),
 
         {
             key: "brands",
             label: ru ? "Бренды" : "Бренди",
-            href: `/${locale}/brands`,
+            href: storefrontBrands752(
+                locale,
+                audience,
+            ),
             sale: false,
         },
 
         {
             key: "sale",
             label: ru ? "Распродажа" : "Розпродаж",
-
             href: catalogUrl75(locale, {
+                audience,
                 sale: true,
             }),
-
             sale: true,
         },
     ];
 
+    function saveAudience(slug: string) {
+        document.cookie =
+            `${AUDIENCE_COOKIE_752}=${encodeURIComponent(slug)}`
+            + "; Path=/"
+            + "; Max-Age=31536000"
+            + "; SameSite=Lax"
+            + (
+                window.location.protocol === "https:"
+                    ? "; Secure"
+                    : ""
+            );
+    }
+
+    useEffect(() => {
+        if (
+            rememberAudience
+            && (
+                audience === "all"
+                || audiences.some(
+                    (item) => item.slug === audience
+                )
+            )
+        ) {
+            document.cookie =
+                `${AUDIENCE_COOKIE_752}=${encodeURIComponent(audience)}`
+                + "; Path=/"
+                + "; Max-Age=31536000"
+                + "; SameSite=Lax"
+                + (
+                    window.location.protocol === "https:"
+                        ? "; Secure"
+                        : ""
+                );
+        }
+    }, [audience, audiences, rememberAudience]);
     useEffect(() => {
         if (!menuOpen) return;
         const original = document.body.style.overflow;
@@ -146,33 +247,145 @@ export default function SiteHeader({
     }, [menuOpen]);
     const audienceTabs = (
         <>
-            <Link
-                href={catalogHref}
-                onClick={() => setMenuOpen(false)}
-                className="text-sm font-medium hover:underline"
-            >
-                {ru ? "Каталог" : "Каталог"}
-            </Link>
-
-            <Link
-                href={`/${locale}/brands`}
-                onClick={() => setMenuOpen(false)}
-                className="text-sm font-medium hover:underline"
-            >
-                {ru ? "Бренды" : "Бренди"}
-            </Link>
-
-            <Link
-                href={catalogUrl75(locale, {
-                    sale: true,
-                })}
-                onClick={() => setMenuOpen(false)}
-                className="text-sm font-medium text-[#EB5757] hover:underline"
-            >
-                {ru ? "Распродажа" : "Розпродаж"}
-            </Link>
+            {tabs.map((item) => (
+                <Link
+                    key={item.slug}
+                    href={storefrontHome752(
+                        locale,
+                        item.slug,
+                    )}
+                    aria-current={
+                        audience === item.slug
+                            ? "true"
+                            : undefined
+                    }
+                    onClick={() => {
+                        saveAudience(item.slug);
+                        setMenuOpen(false);
+                    }}
+                    className={
+                        "shrink-0 whitespace-nowrap "
+                        + "border-b-2 px-1 py-2 text-sm "
+                        + "font-medium transition-colors "
+                        + (
+                            audience === item.slug
+                                ? "border-black text-black"
+                                : "border-transparent text-[#828B8D] hover:text-black"
+                        )
+                    }
+                >
+                    {item.name}
+                </Link>
+            ))}
         </>
     );
+
+    function renderNavigation(mobile: boolean) {
+        return navigation.map((item) => {
+            const style =
+                "whitespace-nowrap text-[14px] "
+                + "font-medium hover:underline "
+                + (
+                    item.sale
+                        ? "text-[#EB5757]"
+                        : "text-black"
+                );
+
+            if (!item.children?.length) {
+                return (
+                    <Link
+                        key={item.key}
+                        href={item.href}
+                        onClick={() => setMenuOpen(false)}
+                        className={
+                            style
+                            + (
+                                mobile
+                                    ? " flex min-h-12 items-center border-b border-neutral-100"
+                                    : " py-4"
+                            )
+                        }
+                    >
+                        {item.label}
+                    </Link>
+                );
+            }
+
+            return (
+                <details
+                    key={item.key}
+                    className={
+                        mobile
+                            ? "border-b border-neutral-100"
+                            : "relative"
+                    }
+                >
+                    <summary
+                        className={
+                            style
+                            + " flex cursor-pointer list-none"
+                            + " items-center gap-2 py-4"
+                        }
+                    >
+                        {item.label}
+
+                        <span
+                            aria-hidden="true"
+                            className="text-xs"
+                        >
+                        ▾
+                    </span>
+                    </summary>
+
+                    <div
+                        className={
+                            mobile
+                                ? "pb-4 pl-3"
+                                : "absolute left-0 top-full z-50 max-h-[65vh] min-w-[250px] overflow-y-auto border border-neutral-200 bg-white p-5 shadow-xl"
+                        }
+                    >
+                        <Link
+                            href={item.href}
+                            onClick={() => setMenuOpen(false)}
+                            className="mb-3 block font-semibold underline"
+                        >
+                            {ru
+                                ? "Все товары раздела"
+                                : "Усі товари розділу"}
+                        </Link>
+
+                        {item.children.map((category) => (
+                            <Link
+                                key={category.id}
+                                href={storefrontCategory752(
+                                    locale,
+                                    audience,
+                                    category.slug,
+                                )}
+                                onClick={(event) => {
+                                    event.currentTarget
+                                        .closest("details")
+                                        ?.removeAttribute("open");
+
+                                    setMenuOpen(false);
+                                }}
+                                className="block py-2 text-sm hover:underline"
+                                style={{
+                                    paddingLeft:
+                                        Math.min(
+                                            category.depth - 1,
+                                            8,
+                                        ) * 14,
+                                }}
+                            >
+                                {category.name}
+                            </Link>
+                        ))}
+                    </div>
+                </details>
+            );
+        });
+    }
 
     return (
         <header className="relative z-40 w-full bg-white text-black">
@@ -188,7 +401,9 @@ export default function SiteHeader({
             </div>
 
             <div className="relative mx-auto hidden h-[94px] max-w-[1360px] items-center justify-between px-5 xl:flex">
-                <div className="flex min-w-[310px] gap-[25px]">{audienceTabs}</div>
+                <div className="flex min-w-0 max-w-[34%] items-center gap-5 overflow-x-auto">
+                    {audienceTabs}
+                </div>
                 <Link href={homeHref} aria-label="BOARDRIDERS — каталог"
                       className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
                     <Image src="/brand/boardriders-logo.png" alt="BOARDRIDERS"
@@ -217,38 +432,24 @@ export default function SiteHeader({
     {ru ? "Корзина" : "Кошик"}
   </span>
                     </Link>
-                    <HeaderSearch75 locale={locale} />
+                    <HeaderSearch75
+                        key={audience}
+                        locale={locale}
+                        audience={audience}
+                    />
                 </div>
             </div>
 
-            <nav aria-label={ru ? "Категории товаров" : "Категорії товарів"}
-                 className="hidden h-[60px] bg-[#F9F9F9] xl:block">
-                <div className="store75-header-nav mx-auto flex h-full max-w-[1360px] items-center justify-between gap-5 overflow-x-auto px-5">
-                    {navigation.map((item) => (
-                        <Link
-                            key={item.key}
-                            href={item.href}
-                            onClick={() =>
-                                setMenuOpen(false)
-                            }
-                            className={
-                                `flex min-h-[47px] items-center justify-between border-b border-[#F1F1F1] text-[15px] ${
-                                    item.sale
-                                        ? "font-semibold text-[#EB5757]"
-                                        : "text-black"
-                                }`
-                            }
-                        >
-                            {item.label}
-
-                            <span
-                                aria-hidden="true"
-                                className="text-[#828B8D]"
-                            >
-                                    ›
-                                </span>
-                        </Link>
-                    ))}
+            <nav
+                aria-label={
+                    ru
+                        ? "Категории товаров"
+                        : "Категорії товарів"
+                }
+                className="hidden min-h-[60px] bg-[#F9F9F9] xl:block"
+            >
+                <div className="store75-header-nav mx-auto flex min-h-[60px] max-w-[1360px] flex-wrap items-center justify-between gap-x-5 px-5">
+                    {renderNavigation(false)}
                 </div>
             </nav>
 
@@ -283,10 +484,14 @@ export default function SiteHeader({
                 </Link>
             </div>
             <div className="flex h-[45px] items-center justify-around gap-2 bg-[#F9F9F9] px-2 xl:hidden">
-                {audienceTabs}
+                <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
+                    {audienceTabs}
+                </div>
 
                 <HeaderSearch75
+                    key={audience}
                     locale={locale}
+                    audience={audience}
                     compact
                 />
             </div>
@@ -303,24 +508,10 @@ export default function SiteHeader({
                     </div>
                     <div className="flex justify-around border-b border-[#CED4D7] px-4 py-5">{audienceTabs}</div>
                     <nav aria-label={ru ? "Категории" : "Категорії"} className="px-5 py-3">
-                        {navigation.map((item) => (
-                            <Link
-                                key={item.key}
-                                href={item.href}
-                                className={
-                                    `whitespace-nowrap text-[13px] font-medium hover:underline ${
-                                        item.sale
-                                            ? "text-[#EB5757]"
-                                            : "text-black"
-                                    }`
-                                }
-                            >
-                                {item.label}
-                            </Link>
-                        ))}
+                        {renderNavigation(true)}
                         <div className="mt-7 flex gap-5 text-sm">
-                            <Link onClick={() => setMenuOpen(false)} href="/uk/products" className={!ru ? "font-bold underline" : "text-[#828B8D]"}>Українська</Link>
-                            <Link onClick={() => setMenuOpen(false)} href="/ru/products" className={ru ? "font-bold underline" : "text-[#828B8D]"}>Русский</Link>
+                            <Link onClick={() => setMenuOpen(false)} href={storefrontHome752("uk", audience)} className={!ru ? "font-bold underline" : "text-[#828B8D]"}>Українська</Link>
+                            <Link onClick={() => setMenuOpen(false)} href={storefrontHome752("ru", audience)} className={ru ? "font-bold underline" : "text-[#828B8D]"}>Русский</Link>
                         </div>
                         <p className="mt-8 text-xs text-[#828B8D]">{ru ? "Регион доставки: Украина" : "Регіон доставки: Україна"}</p>
                     </nav>
