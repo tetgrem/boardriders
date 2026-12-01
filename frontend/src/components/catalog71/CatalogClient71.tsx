@@ -211,7 +211,7 @@ export default function CatalogClient71() {
     }
 
     async function saveDirectory(
-        kind: "brand" | "category",
+        kind: "brand" | "category" | "audience",
         values: Record<string, unknown>
     ) {
         await execute(async () => {

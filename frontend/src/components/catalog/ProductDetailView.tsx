@@ -19,11 +19,13 @@ import {
 type Props = {
     locale: Locale;
     product: ProductDetail;
+    initialVariantId?: number | null;
 };
 
 export default function ProductDetailView({
                                               locale,
                                               product,
+                                              initialVariantId = null,
                                           }: Props) {
     const uk = locale === "uk";
 
@@ -32,7 +34,7 @@ export default function ProductDetailView({
     // =========================================
 
     const [selectedVariantId, setSelectedVariantId] =
-        useState<number | null>(null);
+        useState<number | null>(initialVariantId);
 
     const [cartMessage, setCartMessage] = useState("");
 

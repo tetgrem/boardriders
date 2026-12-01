@@ -3775,3 +3775,200 @@ button.crm74-metric:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================================
+   BOARDRIDERS — BLOCK 75.1 / CATALOG AUDIENCES
+   ============================================================ */
+
+.catalog751-fieldset {
+    display: grid;
+    gap: 15px;
+
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+
+    border: 0;
+}
+
+.catalog751-directory {
+    display: grid;
+    gap: 8px;
+}
+
+.catalog751-directory > .catalog751-directory-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+
+    width: 100%;
+    min-height: 70px;
+    padding: 14px 16px;
+
+    border: 1px solid #414b58;
+    border-radius: 9px;
+
+    background: #232933;
+    color: #edf0f5;
+
+    text-align: left;
+    cursor: pointer;
+
+    transition:
+            border-color 150ms ease,
+            background 150ms ease;
+}
+
+.catalog751-directory > .catalog751-directory-row:hover {
+    border-color: #ff9669;
+}
+
+.catalog751-directory > .catalog751-directory-row.active {
+    border-color: #ff9669;
+    background: #382e2a;
+}
+
+.catalog751-directory-row > span:first-child {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.catalog751-directory-row strong {
+    color: #edf0f5;
+    font-size: 14px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.catalog751-directory-row small {
+    color: #9da9ba;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.catalog751-enabled {
+    padding: 6px 10px;
+
+    border: 1px solid #487969;
+    border-radius: 6px;
+
+    background: #294137;
+    color: #a5e7c9;
+
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.catalog751-disabled {
+    padding: 6px 10px;
+
+    border: 1px solid #4d5662;
+    border-radius: 6px;
+
+    background: #303842;
+    color: #a7b1bf;
+
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+/* Product editor */
+
+.catalog751-audience-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.catalog751-audience-options > label.catalog751-audience-option {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 11px;
+
+    min-height: 58px;
+    padding: 13px;
+
+    border: 1px solid #414b58;
+    border-radius: 9px;
+
+    background: #252c36;
+    color: #e6eaf0;
+
+    cursor: pointer;
+}
+
+.catalog751-audience-option:hover {
+    border-color: #ff9669;
+}
+
+.catalog751-audience-options
+> label.catalog751-audience-option:has(input:checked) {
+    border-color: #ff9669;
+    background: #49352d;
+}
+
+.catalog751-audience-option > input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+
+    flex-shrink: 0;
+
+    accent-color: #ff9669;
+}
+
+.catalog751-audience-option > span {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.catalog751-audience-option strong {
+    font-size: 13px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.catalog751-audience-option small {
+    color: #9da9ba;
+    font-size: 10px;
+    font-weight: 400;
+}
+
+.catalog751-info {
+    padding: 13px 15px;
+
+    border: 1px solid #45505e;
+    border-radius: 8px;
+
+    background: #29313d;
+    color: #becbdc;
+
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.catalog751-fieldset input[readonly] {
+    color: #9da9ba;
+    cursor: default;
+}
+
+@media (max-width: 1050px) {
+    .catalog751-audience-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 650px) {
+    .catalog751-audience-options {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .catalog751-directory > .catalog751-directory-row {
+        padding: 12px;
+    }
+}

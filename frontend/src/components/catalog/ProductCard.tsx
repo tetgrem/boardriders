@@ -25,11 +25,16 @@ export default function ProductCard({
 
     const discount =
         onSale && previous != null
-            ? Math.round(((previous - current) / previous) * 100)
+            ? Math.floor(((previous - current) / previous) * 100)
             : 0;
 
     const href =
-        `/${locale}/products/${encodeURIComponent(product.slug)}`;
+        `/${locale}/products/${encodeURIComponent(product.slug)}`
+        + (
+            product.suggested_variant_id
+                ? `?variant=${product.suggested_variant_id}`
+                : ""
+        );
 
     const outOfStock =
         locale === "uk"
@@ -94,7 +99,9 @@ export default function ProductCard({
                         {product.campaign_badge
                             ? `${product.campaign_badge} · `
                             : ""}
-                        -{discount}%
+                        {discount > 0
+                            ? `-${discount}%`
+                            : "SALE"}
           </span>
                 )}
             </div>

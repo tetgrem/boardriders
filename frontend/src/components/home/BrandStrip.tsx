@@ -1,6 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { Locale } from "@/lib/catalog";
+
+import {
+    getCatalogBrands,
+    type CatalogBrand,
+    type Locale,
+} from "@/lib/catalog";
 
 export const figmaBrands = [
     { slug: "roxy", name: "Roxy" },
@@ -15,39 +20,90 @@ export const figmaBrands = [
     { slug: "skullcandy", name: "Skullcandy" },
 ] as const;
 
-export default function BrandStrip({
-                                       locale,
-                                   }: {
+export default async function BrandStrip({
+                                             locale,
+                                         }: {
     locale: Locale;
 }) {
+    let brands: CatalogBrand[] = [];
+
+    try {
+        brands = await getCatalogBrands();
+    } catch {
+        // Do not show nonexistent brands when the API is unavailable.
+    }
+
+    const uk = locale === "uk";
+
+    const logoSlugs = new Set<string>(
+        figmaBrands.map((brand) => brand.slug)
+    );
+
+    const featured = [...brands]
+        .sort((a, b) => {
+            const aIndex = figmaBrands.findIndex(
+                (item) => item.slug === a.slug
+            );
+
+            const bIndex = figmaBrands.findIndex(
+                (item) => item.slug === b.slug
+            );
+
+            return (
+                (aIndex < 0 ? 1000 : aIndex)
+                - (bIndex < 0 ? 1000 : bIndex)
+            );
+        })
+        .slice(0, 10);
+
     return (
         <nav
-            aria-label={locale === "uk" ? "Бренди" : "Бренды"}
+            aria-label={uk ? "Бренди" : "Бренды"}
             className="mx-auto mt-12 max-w-[1360px] px-4 xl:px-0"
         >
-            <div className="overflow-x-auto pb-2">
-                <div className="grid min-w-[1050px] grid-cols-10 gap-3">
-                    {figmaBrands.map(({ slug, name }) => (
-                        <Link
-                            key={slug}
-                            href={`/${locale}/brands/${slug}`}
-                            title={name}
-                            aria-label={`${
-                                locale === "uk" ? "Товари бренду" : "Товары бренда"
-                            } ${name}`}
-                            className="flex h-[84px] min-w-0 items-center justify-center rounded-sm transition-opacity hover:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-                        >
-                            <Image
-                                src={`/figma/brands/${slug}.png`}
-                                alt={name}
-                                width={120}
-                                height={74}
-                                sizes="120px"
-                                className="h-[74px] w-[120px] object-contain"
-                            />
-                        </Link>
-                    ))}
+            {featured.length > 0 && (
+                <div className="overflow-x-auto pb-2">
+                    <div className="store75-brand-strip">
+
+                        {featured.map((brand) => (
+                            <Link
+                                key={brand.id}
+                                href={
+                                    `/${locale}/brands/`
+                                    + encodeURIComponent(brand.slug)
+                                }
+                                title={brand.name}
+                                className="flex h-[84px] min-w-0 items-center justify-center rounded-sm px-3 transition-opacity hover:opacity-60"
+                            >
+                                {logoSlugs.has(brand.slug) ? (
+                                    <Image
+                                        src={`/figma/brands/${brand.slug}.png`}
+                                        alt={brand.name}
+                                        width={120}
+                                        height={74}
+                                        sizes="120px"
+                                        className="h-[74px] w-[120px] object-contain"
+                                    />
+                                ) : (
+                                    <strong className="text-center text-lg">
+                                        {brand.name}
+                                    </strong>
+                                )}
+                            </Link>
+                        ))}
+
+                    </div>
                 </div>
+            )}
+
+            <div className="mt-5 flex justify-end">
+                <Link
+                    href={`/${locale}/brands`}
+                    className="text-sm font-semibold underline underline-offset-4"
+                >
+                    {uk ? "Усі бренди" : "Все бренды"}
+                    {" ↗"}
+                </Link>
             </div>
         </nav>
     );

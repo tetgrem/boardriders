@@ -124,6 +124,18 @@ final class Catalog71Controller extends Controller
     {
         return match ($action) {
             'details' => [
+                'audience_ids' => [
+                    'sometimes',
+                    'array',
+                    'max:100',
+                ],
+
+                'audience_ids.*' => [
+                    'integer',
+                    'min:1',
+                    'distinct',
+                ],
+
                 'brand_id' => ['present', 'nullable', 'integer', 'min:1'],
                 'category_ids' => ['present', 'array', 'max:30'],
                 'category_ids.*' => ['integer', 'min:1', 'distinct'],
@@ -225,6 +237,61 @@ final class Catalog71Controller extends Controller
         Catalog71Directories $directories
     ): JsonResponse {
         $products->actor();
+
+        if ($kind === 'audience') {
+            $data = $request->validate([
+                'id' => [
+                    'nullable',
+                    'integer',
+                    'min:1',
+                ],
+
+                'expected_revision' => [
+                    'required',
+                    'integer',
+                    'min:0',
+                    'max:2147483646',
+                ],
+
+                'name' => [
+                    'required',
+                    'string',
+                    'max:120',
+                ],
+
+                'name_ru' => [
+                    'required',
+                    'string',
+                    'max:120',
+                ],
+
+                'slug' => [
+                    'required',
+                    'string',
+                    'max:64',
+                    self::SLUG,
+                ],
+
+                'is_active' => [
+                    'required',
+                    'boolean',
+                ],
+
+                'sort_order' => [
+                    'required',
+                    'integer',
+                    'min:0',
+                    'max:1000000',
+                ],
+            ]);
+
+            return $this->run(
+                fn () => $directories->save(
+                    $kind,
+                    $data
+                )
+            );
+        }
 
         $data = $request->validate([
             'id' => ['nullable', 'integer', 'min:1'],

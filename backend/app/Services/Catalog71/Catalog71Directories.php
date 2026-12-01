@@ -6,6 +6,7 @@ namespace App\Services\Catalog71;
 
 use DomainException;
 use Illuminate\Support\Facades\DB;
+use App\Services\Catalog75\CatalogAudiences751;
 
 final class Catalog71Directories
 {
@@ -83,6 +84,9 @@ final class Catalog71Directories
         return [
             'brands' => $brands,
             'categories' => $categories,
+
+            'audiences' =>
+                CatalogAudiences751::adminList(),
             'languages' => DB::table('languages')
                 ->orderBy('code')
                 ->get(['code', 'native_name', 'is_enabled']),
@@ -104,6 +108,11 @@ final class Catalog71Directories
     public function save(string $kind, array $data): array
     {
         $actor = $this->products->actor();
+
+        if ($kind === 'audience') {
+            return app(CatalogAudiences751::class)
+                ->save($data, $actor);
+        }
 
         if (!in_array($kind, ['brand', 'category'], true)) {
             throw new DomainException('Unknown directory type');
@@ -299,6 +308,7 @@ final class Catalog71Directories
         $table = match ($kind) {
             'brand' => 'brands',
             'category' => 'categories',
+            'audience' => 'catalog_audiences',
             default => throw new DomainException(
                 'Unknown directory type'
             ),

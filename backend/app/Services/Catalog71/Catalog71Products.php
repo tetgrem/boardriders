@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use App\Services\Catalog75\CatalogAudiences751;
 
 final class Catalog71Products
 {
@@ -161,6 +162,9 @@ final class Catalog71Products
                 ? null : (int) $product->brand_id,
             'status' => (string) $product->status,
             'revision' => (int) $product->catalog_revision,
+
+            'audience_ids' =>
+                CatalogAudiences751::productIds($id),
 
             'translations' => DB::table('product_translations')
                 ->where('product_id', $id)
@@ -452,11 +456,21 @@ final class Catalog71Products
             ]);
         }
 
-        return [
+        $result = [
             'brand_id' => $brandId,
             'category_ids' => $categories,
             'primary_category_id' => $primary,
         ];
+
+        if (array_key_exists('audience_ids', $data)) {
+            $result['audience_ids'] =
+                CatalogAudiences751::syncProduct(
+                    $id,
+                    $data['audience_ids']
+                );
+        }
+
+        return $result;
     }
 
     private function saveTranslation(int $id, array $data): array

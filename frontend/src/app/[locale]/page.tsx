@@ -7,7 +7,7 @@ import BrandStrip from "@/components/home/BrandStrip";
 import ProductCard from "@/components/catalog/ProductCard";
 
 import {
-    getProducts,
+    getCatalogPage,
     type Locale,
     type ProductSummary,
 } from "@/lib/catalog";
@@ -58,7 +58,7 @@ async function HomeContent({ params }: PageProps) {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
                     <div className="absolute bottom-10 left-0 max-w-[94%] bg-black px-5 py-4 text-white sm:bottom-[76px] sm:px-[30px] sm:py-[17px]">
                         <h1 className="text-[25px] font-black uppercase leading-tight tracking-tight sm:text-[37px] xl:text-[48px]">
-                            WINTER SALE {tr(locale, "ДО", "ДО")} -70%
+                            WINTER COLLECTION
                         </h1>
                     </div>
                 </Link>
@@ -75,7 +75,7 @@ async function HomeContent({ params }: PageProps) {
                 className="mx-auto mt-[48px] grid max-w-[1360px] gap-[26px] px-4 md:grid-cols-2 xl:px-0"
             >
                 <PromoTile
-                    href={catalogHref}
+                    href={`/${locale}/products?brand=dc-shoes`}
                     image="/figma/home/campaign-dc.webp"
                     alt="DC Shoes Snowboarding"
                     caption={tr(locale, "КОЛЕКЦІЯ DC SHOES", "КОЛЛЕКЦИЯ DC SHOES")}
@@ -210,34 +210,70 @@ function PromoTile({
     );
 }
 
-async function ProductSections({ locale }: { locale: Locale }) {
-    let products: ProductSummary[] = [];
+async function ProductSections({
+                                   locale,
+                               }: {
+    locale: Locale;
+}) {
+    const [
+        newest,
+        discounted,
+    ] = await Promise.allSettled([
+        getCatalogPage(locale, {
+            sort: "newest",
+            perPage: 8,
+            onlyInStock: true,
+        }),
 
-    try {
-        products = await getProducts(locale);
-    } catch {
-        // The marketing page must stay available if local Laravel is stopped.
-        return (
-            <section className="mx-auto mt-24 max-w-[1360px] px-4 xl:px-0">
-                <h2 className="text-3xl font-bold">{tr(locale, "Новинки", "Новинки")}</h2>
-                <p className="mt-5 text-neutral-500">
-                    {tr(locale, "Не вдалося завантажити товари. Спробуйте пізніше.", "Не удалось загрузить товары. Попробуйте позже.")}
-                </p>
-            </section>
-        );
-    }
+        getCatalogPage(locale, {
+            sale: true,
+            onlyInStock: true,
+            perPage: 8,
+        }),
+    ]);
+
+    const products: ProductSummary[] =
+        newest.status === "fulfilled"
+            ? newest.value.data
+            : [];
+
+    const saleProducts: ProductSummary[] =
+        discounted.status === "fulfilled"
+            ? discounted.value.data
+            : [];
 
     return (
         <>
-            <ProductGrid
-                locale={locale}
-                title={tr(locale, "Новинки", "Новинки")}
-                products={products.slice(0, 4)}
-            />
+            {newest.status === "fulfilled" ? (
+                <ProductGrid
+                    locale={locale}
+                    title={tr(
+                        locale,
+                        "Новинки",
+                        "Новинки"
+                    )}
+                    products={products.slice(0, 4)}
+                />
+            ) : (
+                <section className="mx-auto mt-24 max-w-[1360px] px-4 xl:px-0">
+                    <h2 className="text-3xl font-bold">
+                        {tr(locale, "Новинки", "Новинки")}
+                    </h2>
+
+                    <p className="mt-5 text-neutral-500">
+                        {tr(
+                            locale,
+                            "Не вдалося завантажити товари.",
+                            "Не удалось загрузить товары."
+                        )}
+                    </p>
+                </section>
+            )}
 
             <section className="mx-auto mt-[95px] max-w-[1360px] px-4 xl:px-0">
+
                 <Link
-                    href={`/${locale}/products`}
+                    href={`/${locale}/products?brand=dc-shoes`}
                     className="group relative block h-[260px] overflow-hidden rounded-md sm:h-[395px]"
                 >
                     <Image
@@ -248,20 +284,50 @@ async function ProductSections({ locale }: { locale: Locale }) {
                         className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
                     />
                 </Link>
+
                 <div className="py-6 text-center">
+
                     <h2 className="text-2xl font-bold sm:text-3xl">
-                        DC Shoes — {tr(locale, "нова колекція", "новая коллекция")}
+                        DC Shoes — {tr(
+                        locale,
+                        "колекція",
+                        "коллекция"
+                    )}
                     </h2>
+
                     <p className="mt-2 text-sm text-neutral-600">
-                        {tr(locale, "Відкривай товари у каталозі", "Открывай товары в каталоге")}
+                        {tr(
+                            locale,
+                            "Відкривай товари у каталозі",
+                            "Открывай товары в каталоге"
+                        )}
                     </p>
+
                 </div>
+
             </section>
+
+            {saleProducts.length > 0 && (
+                <ProductGrid
+                    locale={locale}
+                    title={tr(
+                        locale,
+                        "Розпродаж",
+                        "Распродажа"
+                    )}
+                    products={saleProducts.slice(0, 4)}
+                    href={`/${locale}/products?sale=1&in_stock=1`}
+                />
+            )}
 
             {products.length > 4 && (
                 <ProductGrid
                     locale={locale}
-                    title={tr(locale, "Ще товари", "Ещё товары")}
+                    title={tr(
+                        locale,
+                        "Більше товарів",
+                        "Больше товаров"
+                    )}
                     products={products.slice(4, 8)}
                 />
             )}
@@ -273,17 +339,19 @@ function ProductGrid({
                          locale,
                          title,
                          products,
+                         href,
                      }: {
     locale: Locale;
     title: string;
     products: ProductSummary[];
+    href?: string;
 }) {
     return (
         <section className="mx-auto mt-[94px] max-w-[1360px] px-4 xl:px-0">
             <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
                 <h2 className="text-[30px] font-bold sm:text-[32px]">{title}</h2>
                 <Link
-                    href={`/${locale}/products`}
+                    href={href ?? `/${locale}/products`}
                     className="text-sm font-semibold underline underline-offset-4 hover:text-neutral-600"
                 >
                     {tr(locale, "Усі товари", "Все товары")} ↗

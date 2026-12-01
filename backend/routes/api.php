@@ -1,21 +1,18 @@
 <?php
 
-use App\Http\Controllers\Api\CatalogController;
-use App\Http\Controllers\Api\ProductCatalogController;
 use App\Http\Controllers\Api\CartPreviewController;
-use App\Http\Controllers\Api\PromotionPreviewController;
+use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\CheckoutCodBankEvidenceController;
+use App\Http\Controllers\Api\CheckoutCodFinancialGatewayController;
+use App\Http\Controllers\Api\CheckoutCodNovaPayRegisterCsvImportController;
 use App\Http\Controllers\Api\LoyaltyWalletPreviewController;
-use App\Http\Controllers\Api\NovaPoshtaDirectoryController;
 use App\Http\Controllers\Api\NovaPoshtaDeliveryPreviewController;
+use App\Http\Controllers\Api\NovaPoshtaDirectoryController;
+use App\Http\Controllers\Api\ProductCatalogController;
+use App\Http\Controllers\Api\PromotionPreviewController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-
-use App\Http\Controllers\Api\CheckoutCodNovaPayRegisterCsvImportController;
-
-use App\Http\Controllers\Api\CheckoutCodBankEvidenceController;
-
-use App\Http\Controllers\Api\CheckoutCodFinancialGatewayController;
 
 
 Route::prefix('v1/catalog')->group(function () {
@@ -24,6 +21,14 @@ Route::prefix('v1/catalog')->group(function () {
     Route::get('/products', [ProductCatalogController::class, 'index']);
     Route::get('/products/{slug}', [ProductCatalogController::class, 'show']);
     Route::get('/brands', [ProductCatalogController::class, 'brands']);
+
+    Route::get(
+        '/audiences',
+        [ProductCatalogController::class, 'audiences']
+    )->middleware('throttle:60,1');
+
+    Route::get('/filters', [ProductCatalogController::class, 'filters'])
+        ->middleware('throttle:60,1');
 });
 
 Route::prefix('v1/cart')->group(function () {
@@ -1328,7 +1333,7 @@ Route::middleware(['auth:sanctum'])
             ->name('catalog71.lookups');
 
         Route::post('/directories/{kind}', [$controller, 'directory'])
-            ->whereIn('kind', ['brand', 'category'])
+            ->whereIn('kind', ['brand', 'category', 'audience'])
             ->middleware('throttle:20,1')
             ->name('catalog71.directories.save');
 
@@ -1336,7 +1341,7 @@ Route::middleware(['auth:sanctum'])
             '/directories/{kind}/{entityId}/history',
             [$controller, 'directoryHistory']
         )
-            ->whereIn('kind', ['brand', 'category'])
+            ->whereIn('kind', ['brand', 'category', 'audience'])
             ->whereNumber('entityId')
             ->middleware('throttle:30,1')
             ->name('catalog71.directories.history');

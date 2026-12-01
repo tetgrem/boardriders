@@ -3,8 +3,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import ProductCard from "@/components/catalog/ProductCard";
-import { figmaBrands } from "@/components/home/BrandStrip";
-import { getProducts, type Locale } from "@/lib/catalog";
+import {
+    getCatalogBrands,
+    getCatalogPage,
+    type Locale,
+} from "@/lib/catalog";
+
+import {
+    catalogUrl75,
+} from "@/lib/catalog75";
 
 type Props = {
     params: Promise<{
@@ -36,7 +43,9 @@ async function BrandPageContent({ params }: Props) {
 
     const locale: Locale = lang;
 
-    const brand = figmaBrands.find(
+    const brands = await getCatalogBrands();
+
+    const brand = brands.find(
         (item) => item.slug === slug
     );
 
@@ -44,7 +53,13 @@ async function BrandPageContent({ params }: Props) {
         notFound();
     }
 
-    const products = await getProducts(locale, brand.slug);
+    const page = await getCatalogPage(locale, {
+        brand: brand.slug,
+        perPage: 24,
+        sort: "newest",
+    });
+
+    const products = page.data;
 
     return (
         <main className="mx-auto min-h-[460px] max-w-[1360px] px-4 py-10 text-black xl:px-0">
@@ -88,6 +103,21 @@ async function BrandPageContent({ params }: Props) {
                         {locale === "uk"
                             ? "Переглянути весь каталог"
                             : "Посмотреть весь каталог"}
+                    </Link>
+                </div>
+            )}
+            {page.meta.has_more && (
+                <div className="mt-12 flex justify-center">
+                    <Link
+                        href={catalogUrl75(locale, {
+                            brand: brand.slug,
+                        })}
+                        className="store75-black-button"
+                    >
+                        {locale === "uk"
+                            ? "Усі товари бренду"
+                            : "Все товары бренда"}
+                        {" →"}
                     </Link>
                 </div>
             )}

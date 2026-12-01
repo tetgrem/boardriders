@@ -17,6 +17,7 @@ export type Translation = {
 export type DirectoryEntry = {
     id: number;
     name: string | null;
+    name_ru?: string | null;
     slug: string | null;
     is_active: boolean;
     catalog_revision: number;
@@ -43,6 +44,7 @@ export type Attribute = {
 export type Lookups = {
     brands: DirectoryEntry[];
     categories: DirectoryEntry[];
+    audiences: DirectoryEntry[];
     languages: Array<{
         code: string;
         native_name: string;
@@ -76,6 +78,7 @@ type ProductImage = {
 
 export type Product = {
     id: number;
+    audience_ids: number[];
     brand_id: number | null;
     status: "draft" | "active" | "archived";
     revision: number;
@@ -382,20 +385,37 @@ export default function ProductEditor71({
                 .map((item) => item.category_id)
                 .sort((a, b) => a - b);
 
+            const audienceIds = form
+                .getAll("audience_ids")
+                .map(Number)
+                .sort((a, b) => a - b);
+
+            const oldAudienceIds = [
+                ...product.audience_ids,
+            ].sort((a, b) => a - b);
+
             const details = {
                 brand_id: nullableNumber(form, "brand_id"),
+
                 category_ids: categories,
-                primary_category_id: nullableNumber(form, "primary"),
+
+                primary_category_id:
+                    nullableNumber(form, "primary"),
+
+                audience_ids: audienceIds,
             };
 
             const oldDetails = {
                 brand_id: product.brand_id,
+
                 category_ids: oldCategories,
+
                 primary_category_id: product.categories.find(
                     (item) => item.is_primary
                 )?.category_id ?? null,
-            };
 
+                audience_ids: oldAudienceIds,
+            };
             if (!equal71(details, oldDetails)) {
                 changes.push({
                     action: "details",
@@ -706,7 +726,62 @@ export default function ProductEditor71({
                         Новый статус применяется при общем сохранении.
                     </p>
                 </Panel>
+                <Panel title="Разделы магазина">
 
+                    <p className="crm65-muted">
+                        Выберите разделы, в которых должен
+                        отображаться товар. Можно назначить
+                        несколько разделов одновременно.
+                    </p>
+
+                    <div className="catalog751-audience-options">
+
+                        {lookups.audiences.map((item) => (
+                            <label
+                                key={item.id}
+                                className="catalog751-audience-option"
+                            >
+                                <input
+                                    type="checkbox"
+                                    name="audience_ids"
+                                    value={item.id}
+                                    defaultChecked={
+                                        product.audience_ids.includes(
+                                            item.id
+                                        )
+                                    }
+                                />
+
+                                <span>
+                                    <strong>
+                                        {item.name}
+                                    </strong>
+
+                                    {!item.is_active && (
+                                        <small>
+                                            Раздел отключён
+                                        </small>
+                                    )}
+                                </span>
+                            </label>
+                        ))}
+
+                    </div>
+
+                    <div className="catalog751-info">
+                        Все опубликованные товары автоматически
+                        входят в общий каталог «Для всіх».
+                        Назначать его отдельно не нужно.
+                    </div>
+
+                    <p className="crm65-muted">
+                        Товар унисекс для взрослых — выберите
+                        одновременно мужской и женский разделы.
+                        Отключённые разделы пока не видны
+                        покупателям.
+                    </p>
+
+                </Panel>
                 <Panel title="Бренд и категории">
                     <label>
                         Бренд

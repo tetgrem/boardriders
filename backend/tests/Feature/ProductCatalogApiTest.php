@@ -508,7 +508,418 @@ class ProductCatalogApiTest extends TestCase
             )
             ->assertJsonCount(0, 'data.sizes_eu');
     }
+    public function test_storefront75_live_search_by_product_name(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'locale' => 'uk',
+                'q' => 'Тестові кросівки',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+    }
 
+    public function test_storefront75_search_by_russian_name(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'locale' => 'uk',
+                'q' => 'Тестовые кроссовки',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.name',
+                'Тестові кросівки'
+            );
+    }
+
+    public function test_storefront75_search_by_brand(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'q' => 'boardriders BRAND',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+    }
+
+    public function test_storefront75_search_by_sku(): void
+    {
+        $sku = DB::table('product_variants')
+            ->where('product_id', $this->productId)
+            ->value('sku');
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'q' => strtolower($sku),
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+    }
+
+    public function test_storefront75_search_returns_empty_result(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'q' => 'missing-' . Str::uuid(),
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_storefront75_search_escapes_sql_wildcards(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'q' => '%',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_storefront75_search_does_not_expose_drafts(): void
+    {
+        DB::table('products')
+            ->where('id', $this->productId)
+            ->update([
+                'status' => 'draft',
+            ]);
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'q' => 'Тестові кросівки',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_storefront75_minimum_price_filter(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'min_price_minor' => 250000,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'min_price_minor' => 249990,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_storefront75_maximum_price_filter(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'max_price_minor' => 249989,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'max_price_minor' => 249990,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_storefront75_invalid_price_range_is_rejected(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products'
+            . '?min_price_minor=500000'
+            . '&max_price_minor=100000'
+        )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'max_price_minor',
+            ]);
+    }
+
+    public function test_storefront75_sale_uses_effective_discount(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'sale' => 1,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.price_from.amount_minor',
+                249990
+            )
+            ->assertJsonPath(
+                'data.0.price_from.compare_at_minor',
+                299990
+            );
+    }
+
+    public function test_storefront75_regular_price_is_not_sale(): void
+    {
+        $variantId = (int) DB::table('product_variants')
+            ->where('product_id', $this->productId)
+            ->value('id');
+
+        $price = DB::table('variant_prices as vp')
+            ->join(
+                'price_lists as pl',
+                'pl.id',
+                '=',
+                'vp.price_list_id'
+            )
+            ->where('vp.variant_id', $variantId)
+            ->where('pl.code', 'UA_RETAIL')
+            ->first(['vp.revision']);
+
+        app(PriceService::class)->setPrice(
+            $variantId,
+            'UA_RETAIL',
+            249990,
+            null,
+            'STOREFRONT75-REGULAR',
+            (string) Str::uuid(),
+            (int) $price->revision
+        );
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'sale' => 1,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_storefront75_category_includes_children(): void
+    {
+        $parentId = DB::table('categories')
+            ->insertGetId([
+                'parent_id' => null,
+                'sort_order' => 0,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        DB::table('categories')
+            ->where('id', $this->categoryId)
+            ->update([
+                'parent_id' => $parentId,
+            ]);
+
+        $this->getJson(
+            '/api/v1/catalog/products?category_id='
+            . $parentId
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+    }
+
+    public function test_storefront75_inactive_category_is_hidden(): void
+    {
+        DB::table('categories')
+            ->where('id', $this->categoryId)
+            ->update([
+                'is_active' => false,
+            ]);
+
+        $this->getJson(
+            '/api/v1/catalog/products?category_id='
+            . $this->categoryId
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $response = $this->getJson(
+            '/api/v1/catalog/filters?locale=uk'
+        )->assertOk();
+
+        $ids = collect(
+            $response->json('data.categories')
+        )->pluck('id');
+
+        $this->assertFalse(
+            $ids->contains($this->categoryId)
+        );
+    }
+
+    public function test_storefront75_size_and_stock_match_same_variant(): void
+    {
+        app(\Database\Seeders\ShoeSizeEuSeeder::class)->run();
+
+        $firstVariantId = (int) DB::table('product_variants')
+            ->where('product_id', $this->productId)
+            ->value('id');
+
+        $this->assignEuSize($firstVariantId, '42');
+
+        $secondVariantId = DB::table('product_variants')
+            ->insertGetId([
+                'product_id' => $this->productId,
+                'sku' => 'STOREFRONT75-' . Str::uuid(),
+                'is_active' => true,
+                'sort_order' => 2,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        app(PriceService::class)->setPrice(
+            $secondVariantId,
+            'UA_RETAIL',
+            259990,
+            null,
+            'STOREFRONT75-SIZE',
+            (string) Str::uuid(),
+            0
+        );
+
+        $this->assignEuSize($secondVariantId, '43');
+
+        // Размер 42 есть на складе.
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'size_eu' => '42',
+                'in_stock' => 1,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.stock.available',
+                3
+            );
+
+        // Размер 43 имеет цену, но отсутствует на складе.
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'size_eu' => '43',
+                'in_stock' => 1,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Без фильтра наличия размер 43 отображается.
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'size_eu' => '43',
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.price_from.amount_minor',
+                259990
+            )
+            ->assertJsonPath(
+                'data.0.stock.in_stock',
+                false
+            );
+
+        // Нельзя взять размер одного SKU и цену другого.
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'category_id' => $this->categoryId,
+                'size_eu' => '43',
+                'max_price_minor' => 250000,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_storefront75_filter_directory_is_localized(): void
+    {
+        app(\Database\Seeders\ShoeSizeEuSeeder::class)->run();
+
+        $response = $this->getJson(
+            '/api/v1/catalog/filters?locale=ru'
+        )->assertOk();
+
+        $category = collect(
+            $response->json('data.categories')
+        )->firstWhere(
+            'id',
+            $this->categoryId
+        );
+
+        $this->assertNotNull($category);
+
+        $this->assertSame(
+            'Кроссовки',
+            $category['name']
+        );
+
+        $this->assertTrue(
+            collect(
+                $response->json('data.sizes_eu')
+            )->contains('code', '42')
+        );
+    }
     private function assignEuSize(
         int $variantId,
         string $size
@@ -534,6 +945,330 @@ class ProductCatalogApiTest extends TestCase
             'option_id' => $optionId,
         ]);
     }
+    private function assignAudience751(
+        string $slug
+    ): int {
+        $id = (int) DB::table('catalog_audiences')
+            ->where('slug', $slug)
+            ->value('id');
 
+        if ($id === 0) {
+            throw new \RuntimeException(
+                'Missing audience: ' . $slug
+            );
+        }
+
+        DB::table('product_audiences')->insert([
+            'product_id' => $this->productId,
+            'audience_id' => $id,
+        ]);
+
+        return $id;
+    }
+
+    public function test_audience751_public_directory_hides_kids(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/audiences?locale=uk'
+        )
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.slug', 'men')
+            ->assertJsonPath('data.0.name', 'Чоловікам')
+            ->assertJsonPath('data.1.slug', 'women')
+            ->assertJsonPath('data.1.name', 'Жінкам');
+
+        $this->getJson(
+            '/api/v1/catalog/audiences?locale=ru'
+        )
+            ->assertOk()
+            ->assertJsonPath('data.0.name', 'Мужчинам')
+            ->assertJsonPath('data.1.name', 'Женщинам');
+    }
+
+    public function test_audience751_male_product_not_in_female_catalog(): void
+    {
+        $this->assignAudience751('men');
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'men',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'women',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_audience751_unisex_product_in_both_catalogs(): void
+    {
+        $this->assignAudience751('men');
+        $this->assignAudience751('women');
+
+        foreach (['men', 'women', 'all'] as $audience) {
+            $this->getJson(
+                '/api/v1/catalog/products?'
+                . http_build_query([
+                    'audience' => $audience,
+                    'category_id' => $this->categoryId,
+                ])
+            )
+                ->assertOk()
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath(
+                    'data.0.id',
+                    $this->productId
+                )
+                ->assertJsonPath(
+                    'data.0.price_from.amount_minor',
+                    249990
+                );
+        }
+
+        $this->assertDatabaseHas('products', [
+            'id' => $this->productId,
+        ]);
+    }
+
+    public function test_audience751_unassigned_product_is_in_general_catalog(): void
+    {
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'all',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        foreach (['men', 'women'] as $audience) {
+            $this->getJson(
+                '/api/v1/catalog/products?'
+                . http_build_query([
+                    'audience' => $audience,
+                    'category_id' => $this->categoryId,
+                ])
+            )
+                ->assertOk()
+                ->assertJsonCount(0, 'data');
+        }
+    }
+
+    public function test_audience751_disabled_and_unknown_audiences_unavailable(): void
+    {
+        $this->assignAudience751('kids');
+
+        $this->getJson(
+            '/api/v1/catalog/products?audience=kids'
+        )->assertNotFound();
+
+        $this->getJson(
+            '/api/v1/catalog/brands?audience=kids'
+        )->assertNotFound();
+
+        $this->getJson(
+            '/api/v1/catalog/filters?audience=kids'
+        )->assertNotFound();
+
+        $this->getJson(
+            '/api/v1/catalog/products?audience=unknown-section'
+        )->assertNotFound();
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'all',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_audience751_activation_preserves_assignments(): void
+    {
+        $id = $this->assignAudience751('kids');
+
+        $this->getJson(
+            '/api/v1/catalog/products?audience=kids'
+        )->assertNotFound();
+
+        // Isolated public read-model fixture.
+        DB::table('catalog_audiences')
+            ->where('id', $id)
+            ->update([
+                'is_active' => true,
+            ]);
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'kids',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+
+        DB::table('catalog_audiences')
+            ->where('id', $id)
+            ->update([
+                'is_active' => false,
+            ]);
+
+        $this->assertDatabaseHas(
+            'product_audiences',
+            [
+                'product_id' => $this->productId,
+                'audience_id' => $id,
+            ]
+        );
+    }
+
+    public function test_audience751_custom_audience_works_without_code_changes(): void
+    {
+        $id = DB::table('catalog_audiences')
+            ->insertGetId([
+                'slug' => 'outdoor',
+                'name' => 'Активний відпочинок',
+                'name_ru' => 'Активный отдых',
+                'is_active' => true,
+                'sort_order' => 40,
+                'catalog_revision' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        DB::table('product_audiences')->insert([
+            'product_id' => $this->productId,
+            'audience_id' => $id,
+        ]);
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                'audience' => 'outdoor',
+                'category_id' => $this->categoryId,
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.id',
+                $this->productId
+            );
+
+        $response = $this->getJson(
+            '/api/v1/catalog/audiences?locale=uk'
+        )->assertOk();
+
+        $this->assertTrue(
+            collect($response->json('data'))
+                ->contains('slug', 'outdoor')
+        );
+    }
+
+    public function test_audience751_brands_and_categories_are_scoped(): void
+    {
+        $this->assignAudience751('women');
+
+        $brandId = (int) DB::table('products')
+            ->where('id', $this->productId)
+            ->value('brand_id');
+
+        $womenBrands = $this->getJson(
+            '/api/v1/catalog/brands?audience=women'
+        )->assertOk();
+
+        $this->assertTrue(
+            collect($womenBrands->json('data'))
+                ->contains('id', $brandId)
+        );
+
+        $menBrands = $this->getJson(
+            '/api/v1/catalog/brands?audience=men'
+        )->assertOk();
+
+        $this->assertFalse(
+            collect($menBrands->json('data'))
+                ->contains('id', $brandId)
+        );
+
+        $womenCategories = $this->getJson(
+            '/api/v1/catalog/filters?audience=women'
+        )->assertOk();
+
+        $this->assertTrue(
+            collect(
+                $womenCategories->json('data.categories')
+            )->contains('id', $this->categoryId)
+        );
+
+        $menCategories = $this->getJson(
+            '/api/v1/catalog/filters?audience=men'
+        )->assertOk();
+
+        $this->assertFalse(
+            collect(
+                $menCategories->json('data.categories')
+            )->contains('id', $this->categoryId)
+        );
+    }
+
+    public function test_audience751_sale_search_and_stock_respect_audience(): void
+    {
+        $this->assignAudience751('women');
+
+        $filters = [
+            'category_id' => $this->categoryId,
+            'sale' => 1,
+            'in_stock' => 1,
+            'q' => 'Тестові кросівки',
+        ];
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                ...$filters,
+                'audience' => 'women',
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath(
+                'data.0.price_from.compare_at_minor',
+                299990
+            );
+
+        $this->getJson(
+            '/api/v1/catalog/products?'
+            . http_build_query([
+                ...$filters,
+                'audience' => 'men',
+            ])
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
 
 }

@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Services\Catalog75\CatalogAudiences751;
 
 class ProductCatalogController extends Controller
 {
@@ -26,32 +27,148 @@ class ProductCatalogController extends Controller
                 'regex:/^[a-z0-9][a-z0-9-]*$/',
             ],
             'sort' => 'sometimes|in:newest,price_asc,price_desc',
+
+            'q' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:100',
+            ],
+
+            'size_eu' => [
+                'sometimes',
+                'string',
+                'max:16',
+                'regex:/^[0-9]+(?:[.,][0-9]+)?$/D',
+            ],
+
+            'min_price_minor' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:100000000000',
+            ],
+
+            'max_price_minor' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:100000000000',
+            ],
+
+            'sale' => 'sometimes|boolean',
+
+            'audience' => [
+                'sometimes',
+                'string',
+                'max:64',
+                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',
+            ],
         ]);
 
         $locale = $params['locale'] ?? 'uk';
         $perPage = (int) ($params['per_page'] ?? 24);
-        $query = $this->baseQuery($locale);
+        if (
+            isset(
+                $params['min_price_minor'],
+                $params['max_price_minor']
+            )
+            && (int) $params['min_price_minor']
+            > (int) $params['max_price_minor']
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'max_price_minor' => [
+                    'Maximum price must not be below minimum price.',
+                ],
+            ]);
+        }
+
+        $query = $this->baseQuery($locale, $params);
+
+        CatalogAudiences751::applyPublic(
+            $query,
+            $params['audience'] ?? 'all'
+        );
+
+        $search = trim((string) ($params['q'] ?? ''));
+
+        if ($search !== '') {
+            $pattern = '%' . str_replace(
+                    ['!', '%', '_'],
+                    ['!!', '!%', '!_'],
+                    $search
+                ) . '%';
+
+            $query->where(function (Builder $sub) use ($pattern): void {
+                $sub->whereRaw(
+                    "uk.name ILIKE ? ESCAPE '!'",
+                    [$pattern]
+                )->orWhereRaw(
+                    "localized.name ILIKE ? ESCAPE '!'",
+                    [$pattern]
+                )->orWhereRaw(
+                    "b.name ILIKE ? ESCAPE '!'",
+                    [$pattern]
+                )->orWhereRaw(
+                    "uk.slug ILIKE ? ESCAPE '!'",
+                    [$pattern]
+                )->orWhereRaw(
+                    "localized.slug ILIKE ? ESCAPE '!'",
+                    [$pattern]
+                )->orWhereExists(function ($translation) use ($pattern): void {
+                    $translation->selectRaw('1')
+                        ->from('product_translations as search_tr')
+                        ->whereColumn('search_tr.product_id', 'p.id')
+                        ->whereIn('search_tr.locale', ['uk', 'ru'])
+                        ->whereRaw(
+                            "search_tr.name ILIKE ? ESCAPE '!'",
+                            [$pattern]
+                        );
+                })->orWhereExists(
+                    $this->variantsQuery()
+                        ->selectRaw('1')
+                        ->whereColumn('v.product_id', 'p.id')
+                        ->whereRaw(
+                            "v.sku ILIKE ? ESCAPE '!'",
+                            [$pattern]
+                        )
+                );
+            });
+        }
 
         if (isset($params['brand'])) {
             $query->where('b.slug', $params['brand']);
         }
 
         if (isset($params['category_id'])) {
-            $categoryId = (int) $params['category_id'];
+            if (isset($params['category_id'])) {
+                $categoryId = (int) $params['category_id'];
 
-            $query->whereExists(function ($subquery) use ($categoryId) {
-                $subquery->selectRaw('1')
-                    ->from('product_categories as pc_filter')
-                    ->join(
-                        'categories as c_filter',
-                        'c_filter.id',
-                        '=',
-                        'pc_filter.category_id'
+                $query->whereRaw(<<<'SQL'
+                EXISTS (
+                    WITH RECURSIVE category_tree(id) AS (
+                        SELECT id
+                        FROM categories
+                        WHERE id = ?
+                          AND is_active = TRUE
+
+                        UNION
+
+                        SELECT child.id
+                        FROM categories AS child
+                        INNER JOIN category_tree AS parent
+                            ON parent.id = child.parent_id
+                        WHERE child.is_active = TRUE
                     )
-                    ->whereColumn('pc_filter.product_id', 'p.id')
-                    ->where('pc_filter.category_id', $categoryId)
-                    ->where('c_filter.is_active', true);
-            });
+
+                    SELECT 1
+                    FROM product_categories AS pc_filter
+                    JOIN category_tree AS tree
+                        ON tree.id = pc_filter.category_id
+                    WHERE pc_filter.product_id = p.id
+                )
+            SQL, [$categoryId]);
+            }
         }
 
         if ($request->boolean('in_stock')) {
@@ -276,7 +393,10 @@ class ProductCatalogController extends Controller
         ]);
     }
 
-    private function baseQuery(string $locale): Builder
+    private function baseQuery(
+        string $locale,
+        array $filters = []
+    ): Builder
     {
         $primaryCategory = DB::table('product_categories')
             ->select('product_id')
@@ -300,7 +420,7 @@ class ProductCatalogController extends Controller
                 }
             )
             ->joinSub(
-                $this->productSummaryQuery(),
+                $this->productSummaryQuery($filters),
                 'summary',
                 function ($join) {
                     $join->on(
@@ -366,6 +486,7 @@ class ProductCatalogController extends Controller
                 'b.slug as brand_slug',
                 'c.id as category_id',
                 'summary.min_price_minor',
+                'summary.suggested_variant_id',
                 'summary.min_compare_at_minor',
                 'summary.campaign_badge',
                 'summary.currency_code',
@@ -400,12 +521,102 @@ class ProductCatalogController extends Controller
             );
     }
 
-    private function productSummaryQuery(): Builder
+    private function productSummaryQuery(
+        array $filters = []
+    ): Builder
     {
-        return $this->variantsQuery()
+        $variants = $this->variantsQuery();
+
+        if (isset($filters['min_price_minor'])) {
+            $variants->where(
+                'vp.price_minor',
+                '>=',
+                (int) $filters['min_price_minor']
+            );
+        }
+
+        if (isset($filters['max_price_minor'])) {
+            $variants->where(
+                'vp.price_minor',
+                '<=',
+                (int) $filters['max_price_minor']
+            );
+        }
+
+        if (filter_var(
+            $filters['sale'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        )) {
+            $variants->whereColumn(
+                'vp.compare_at_minor',
+                '>',
+                'vp.price_minor'
+            );
+        }
+
+        if (isset($filters['size_eu'])) {
+            $variants->whereExists(
+                function ($sub) use ($filters): void {
+                    $sub->selectRaw('1')
+                        ->from('variant_attribute_values as size_value')
+                        ->join(
+                            'attributes as size_attribute',
+                            'size_attribute.id',
+                            '=',
+                            'size_value.attribute_id'
+                        )
+                        ->join(
+                            'attribute_options as size_option',
+                            function ($join): void {
+                                $join->on(
+                                    'size_option.id',
+                                    '=',
+                                    'size_value.option_id'
+                                )->on(
+                                    'size_option.attribute_id',
+                                    '=',
+                                    'size_value.attribute_id'
+                                );
+                            }
+                        )
+                        ->whereColumn(
+                            'size_value.variant_id',
+                            'v.id'
+                        )
+                        ->where(
+                            'size_attribute.code',
+                            'shoe_size_eu'
+                        )
+                        ->where('size_attribute.is_variant', true)
+                        ->where('size_attribute.is_active', true)
+                        ->where('size_option.is_active', true)
+                        ->where(
+                            'size_option.code',
+                            str_replace(',', '.', $filters['size_eu'])
+                        );
+                }
+            );
+        }
+
+        if (filter_var(
+            $filters['in_stock'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        )) {
+            $variants->whereRaw(
+                'COALESCE(stock.available_qty, 0) > 0'
+            );
+        }
+
+        return $variants
             ->select('v.product_id')
             ->selectRaw(
                 'MIN(vp.price_minor) AS min_price_minor'
+            )
+            ->selectRaw(
+                '(ARRAY_AGG(
+                    v.id
+                    ORDER BY vp.price_minor ASC, v.id ASC
+                ))[1] AS suggested_variant_id'
             )
             ->selectRaw(
                 '(ARRAY_AGG(
@@ -496,6 +707,10 @@ class ProductCatalogController extends Controller
     {
         return [
             'id' => (int) $row->id,
+
+            'suggested_variant_id' =>
+                (int) $row->suggested_variant_id,
+
             'name' => $row->name,
             'slug' => $row->slug,
             'short_description' => $row->short_description,
@@ -575,20 +790,263 @@ class ProductCatalogController extends Controller
         ];
     }
 
-    public function brands(): JsonResponse
+    public function filters(Request $request): JsonResponse
     {
-        $brands = DB::table('brands')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get([
-                'id',
-                'name',
-                'slug',
-            ]);
+        $params = $request->validate([
+            'locale' => 'sometimes|in:uk,ru',
+
+            'audience' => [
+                'sometimes',
+                'string',
+                'max:64',
+                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',
+            ],
+        ]);
+
+        $locale = $params['locale'] ?? 'uk';
+
+        $categories = DB::select(<<<'SQL'
+            WITH RECURSIVE tree AS (
+                SELECT
+                    c.id,
+                    c.parent_id,
+                    c.sort_order,
+                    0 AS depth,
+                    ARRAY[c.id] AS path
+                FROM categories AS c
+                WHERE c.parent_id IS NULL
+                  AND c.is_active = TRUE
+
+                UNION ALL
+
+                SELECT
+                    c.id,
+                    c.parent_id,
+                    c.sort_order,
+                    tree.depth + 1,
+                    tree.path || c.id
+                FROM categories AS c
+                JOIN tree ON tree.id = c.parent_id
+                WHERE c.is_active = TRUE
+                  AND NOT c.id = ANY(tree.path)
+                  AND tree.depth < 32
+            )
+
+            SELECT
+                tree.id,
+                tree.parent_id,
+                tree.depth,
+                tree.sort_order,
+
+                COALESCE(localized.name, uk.name) AS name,
+                COALESCE(localized.slug, uk.slug) AS slug
+
+            FROM tree
+
+            JOIN category_translations AS uk
+                ON uk.category_id = tree.id
+                AND uk.locale = 'uk'
+
+            LEFT JOIN category_translations AS localized
+                ON localized.category_id = tree.id
+                AND localized.locale = ?
+
+            ORDER BY tree.sort_order, tree.id
+        SQL, [$locale]);
+
+        $audience = $params['audience'] ?? 'all';
+
+        if ($audience !== 'all') {
+            $products = $this->baseQuery($locale);
+
+            CatalogAudiences751::applyPublic(
+                $products,
+                $audience
+            );
+
+            $usedCategories = DB::table(
+                'product_categories'
+            )
+                ->whereIn(
+                    'product_id',
+                    $products
+                        ->select('p.id')
+                        ->distinct()
+                )
+                ->distinct()
+                ->pluck('category_id');
+
+            $parents = [];
+
+            foreach ($categories as $category) {
+                $parents[(int) $category->id] =
+                    $category->parent_id === null
+                        ? null
+                        : (int) $category->parent_id;
+            }
+
+            $visible = [];
+
+            foreach ($usedCategories as $categoryId) {
+                $current = (int) $categoryId;
+                $visited = [];
+
+                // Keep visible ancestor categories.
+                while (
+                    array_key_exists($current, $parents)
+                    && !isset($visited[$current])
+                ) {
+                    $visited[$current] = true;
+                    $visible[$current] = true;
+
+                    $parent = $parents[$current];
+
+                    if ($parent === null) {
+                        break;
+                    }
+
+                    $current = $parent;
+                }
+            }
+
+            $categories = array_values(
+                array_filter(
+                    $categories,
+                    static fn (object $row): bool =>
+                    isset($visible[(int) $row->id])
+                )
+            );
+        }
+
+        $sizes = DB::table('attribute_options as opt')
+            ->join(
+                'attributes as a',
+                'a.id',
+                '=',
+                'opt.attribute_id'
+            )
+            ->leftJoin(
+                'attribute_option_translations as uk',
+                function ($join): void {
+                    $join->on(
+                        'uk.attribute_option_id',
+                        '=',
+                        'opt.id'
+                    )->where('uk.locale', 'uk');
+                }
+            )
+            ->leftJoin(
+                'attribute_option_translations as localized',
+                function ($join) use ($locale): void {
+                    $join->on(
+                        'localized.attribute_option_id',
+                        '=',
+                        'opt.id'
+                    )->where('localized.locale', $locale);
+                }
+            )
+            ->where('a.code', 'shoe_size_eu')
+            ->where('a.is_variant', true)
+            ->where('a.is_active', true)
+            ->where('opt.is_active', true)
+            ->select('opt.code')
+            ->selectRaw(
+                'COALESCE(localized.name, uk.name, opt.code) AS label'
+            )
+            ->get()
+            ->filter(
+                static fn (object $row): bool =>
+                    preg_match(
+                        '/^[0-9]+(?:[.,][0-9]+)?$/D',
+                        (string) $row->code
+                    ) === 1
+            )
+            ->sortBy(
+                static fn (object $row): float =>
+                (float) str_replace(',', '.', $row->code)
+            )
+            ->values();
 
         return response()->json([
-            'data' => $brands,
+            'data' => [
+                'categories' => array_map(
+                    static fn (object $row): array => [
+                        'id' => (int) $row->id,
+
+                        'parent_id' => $row->parent_id === null
+                            ? null
+                            : (int) $row->parent_id,
+
+                        'depth' => (int) $row->depth,
+                        'sort_order' => (int) $row->sort_order,
+                        'name' => $row->name,
+                        'slug' => $row->slug,
+                    ],
+                    $categories
+                ),
+
+                'sizes_eu' => $sizes,
+            ],
         ]);
     }
 
+    public function audiences(
+        Request $request
+    ): JsonResponse {
+        $params = $request->validate([
+            'locale' => 'sometimes|in:uk,ru',
+        ]);
+
+        return response()->json([
+            'data' => CatalogAudiences751::publicList(
+                $params['locale'] ?? 'uk'
+            ),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function brands(
+        Request $request
+    ): JsonResponse {
+        $params = $request->validate([
+            'audience' => [
+                'sometimes',
+                'string',
+                'max:64',
+                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',
+            ],
+        ]);
+
+        $audience =
+            $params['audience'] ?? 'all';
+
+        $query = DB::table('brands')
+            ->where('is_active', true);
+
+        if ($audience !== 'all') {
+            $products = $this->baseQuery('uk');
+
+            CatalogAudiences751::applyPublic(
+                $products,
+                $audience
+            );
+
+            $query->whereIn(
+                'id',
+                $products
+                    ->select('b.id')
+                    ->whereNotNull('b.id')
+                    ->distinct()
+            );
+        }
+
+        return response()->json([
+            'data' => $query
+                ->orderBy('name')
+                ->get([
+                    'id',
+                    'name',
+                    'slug',
+                ]),
+        ]);
+    }
 }

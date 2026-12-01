@@ -1,125 +1,337 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 
-import type { CatalogBrand, CatalogSort, Locale } from "@/lib/catalog";
+import type {
+    CatalogBrand,
+    CatalogDirectory75,
+    CatalogFilters as Filters,
+    CatalogSort,
+    Locale,
+} from "@/lib/catalog";
 
-type Selection = {
-    brand: string;
-    sort: CatalogSort;
-    inStock: boolean;
-};
+import {
+    orderedCategories75,
+    parseUah75,
+    priceInput75,
+} from "@/lib/catalog75";
 
 type Props = {
     locale: Locale;
     brands: CatalogBrand[];
-    brand: string;
-    sort: CatalogSort;
-    inStock: boolean;
+    directory: CatalogDirectory75;
+    filters: Filters;
+    onChange: (patch: Partial<Filters>) => void;
+    onReset: () => void;
 };
 
 export default function CatalogFilters({
                                            locale,
                                            brands,
-                                           brand,
-                                           sort,
-                                           inStock,
+                                           directory,
+                                           filters,
+                                           onChange,
+                                           onReset,
                                        }: Props) {
-    const router = useRouter();
     const uk = locale === "uk";
-    const [isPending, startTransition] = useTransition();
-    const initial: Selection = { brand, sort, inStock };
-    const [selection, setSelection] = useState<Selection>(initial);
-    const selectionRef = useRef<Selection>(initial);
 
-    function update(patch: Partial<Selection>) {
-        const next: Selection = { ...selectionRef.current, ...patch };
-        selectionRef.current = next;
-        setSelection(next);
+    const [min, setMin] = useState(
+        priceInput75(filters.minPriceMinor)
+    );
 
-        const query = new URLSearchParams();
-        if (next.brand) query.set("brand", next.brand);
-        if (next.sort !== "newest") query.set("sort", next.sort);
-        if (next.inStock) query.set("in_stock", "1");
+    const [max, setMax] = useState(
+        priceInput75(filters.maxPriceMinor)
+    );
 
-        // Never keep a pagination cursor when the filter criteria change.
-        const search = query.toString();
-        const href = `/${locale}/products${search ? `?${search}` : ""}`;
-        startTransition(() => router.replace(href, { scroll: false }));
-    }
+    const [priceError, setPriceError] =
+        useState<string | null>(null);
+
+    const changeRef = useRef(onChange);
+
+    useEffect(() => {
+        changeRef.current = onChange;
+    }, [onChange]);
+
+    useEffect(() => {
+        let minMinor: number | undefined;
+        let maxMinor: number | undefined;
+
+        try {
+            minMinor = parseUah75(min);
+            maxMinor = parseUah75(max);
+
+            if (
+                minMinor !== undefined
+                && maxMinor !== undefined
+                && minMinor > maxMinor
+            ) {
+                setPriceError(
+                    uk
+                        ? "Мінімальна ціна перевищує максимальну."
+                        : "Минимальная цена превышает максимальную."
+                );
+
+                return;
+            }
+
+            setPriceError(null);
+
+        } catch {
+            setPriceError(
+                uk
+                    ? "Введіть коректну ціну."
+                    : "Введите корректную цену."
+            );
+
+            return;
+        }
+
+        if (
+            minMinor === filters.minPriceMinor
+            && maxMinor === filters.maxPriceMinor
+        ) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            changeRef.current({
+                minPriceMinor: minMinor,
+                maxPriceMinor: maxMinor,
+            });
+        }, 400);
+
+        return () => {
+            window.clearTimeout(timer);
+        };
+
+    }, [
+        min,
+        max,
+        filters.minPriceMinor,
+        filters.maxPriceMinor,
+        uk,
+    ]);
+
+    const categories = orderedCategories75(
+        directory.categories
+    );
 
     return (
-        <aside className="border border-[#CED4D7] p-5 lg:sticky lg:top-5 lg:border-0 lg:border-r lg:py-0 lg:pl-0 lg:pr-7">
-            <div className="mb-6 flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold">{uk ? "Фільтри" : "Фильтры"}</h2>
-                {isPending && (
-                    <span className="text-xs text-[#828B8D]" role="status" aria-live="polite">
-            {uk ? "Оновлюємо…" : "Обновляем…"}
-          </span>
-                )}
+        <aside className="store75-filters">
+
+            <div className="store75-filter-head">
+                <h2>
+                    {uk ? "Фільтри" : "Фильтры"}
+                </h2>
+
+                <button
+                    type="button"
+                    onClick={() => {
+                        setMin("");
+                        setMax("");
+                        setPriceError(null);
+                        onReset();
+                    }}
+                >
+                    {uk ? "Скинути" : "Сбросить"}
+                </button>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-3 lg:grid-cols-1">
-                <div>
-                    <label htmlFor="catalog-brand" className="mb-2 block text-sm font-semibold">
-                        {uk ? "Бренд" : "Бренд"}
-                    </label>
+            <div className="store75-filter-fields">
+
+                <label>
+                    {uk ? "Категорія" : "Категория"}
+
                     <select
-                        id="catalog-brand"
-                        name="brand"
-                        value={selection.brand}
-                        onChange={(event) => update({ brand: event.target.value })}
-                        className="h-11 w-full border border-[#CED4D7] bg-white px-3 text-sm outline-offset-2 focus:border-black"
+                        value={filters.categoryId ?? ""}
+                        onChange={(event) => {
+                            onChange({
+                                categoryId: event.target.value
+                                    ? Number(event.target.value)
+                                    : undefined,
+                            });
+                        }}
                     >
-                        <option value="">{uk ? "Усі бренди" : "Все бренды"}</option>
-                        {brands.map((item) => (
-                            <option key={item.id} value={item.slug}>
-                                {item.name}
+                        <option value="">
+                            {uk ? "Усі категорії" : "Все категории"}
+                        </option>
+
+                        {categories.map((category) => (
+                            <option
+                                key={category.id}
+                                value={category.id}
+                            >
+                                {"— ".repeat(category.depth)}
+                                {category.name}
                             </option>
                         ))}
                     </select>
-                </div>
-
-                <div>
-                    <label htmlFor="catalog-sort" className="mb-2 block text-sm font-semibold">
-                        {uk ? "Сортування" : "Сортировка"}
-                    </label>
-                    <select
-                        id="catalog-sort"
-                        name="sort"
-                        value={selection.sort}
-                        onChange={(event) => update({ sort: event.target.value as CatalogSort })}
-                        className="h-11 w-full border border-[#CED4D7] bg-white px-3 text-sm outline-offset-2 focus:border-black"
-                    >
-                        <option value="newest">{uk ? "Останні додані" : "Последние добавленные"}</option>
-                        <option value="price_asc">{uk ? "Ціна: від дешевих" : "Цена: сначала дешёвые"}</option>
-                        <option value="price_desc">{uk ? "Ціна: від дорогих" : "Цена: сначала дорогие"}</option>
-                    </select>
-                </div>
-
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                    <input
-                        type="checkbox"
-                        name="in_stock"
-                        value="1"
-                        checked={selection.inStock}
-                        onChange={(event) => update({ inStock: event.target.checked })}
-                        className="h-[18px] w-[18px] accent-black"
-                    />
-                    {uk ? "Лише в наявності" : "Только в наличии"}
                 </label>
 
-                <div className="sm:col-span-3 lg:col-span-1">
-                    <Link
-                        href={`/${locale}/products`}
-                        scroll={false}
-                        className="flex min-h-11 items-center justify-center border border-[#CED4D7] px-6 text-sm font-medium hover:border-black"
+                <label>
+                    {uk ? "Бренд" : "Бренд"}
+
+                    <select
+                        value={filters.brand ?? ""}
+                        onChange={(event) => {
+                            onChange({
+                                brand: event.target.value || undefined,
+                            });
+                        }}
                     >
-                        {uk ? "Скинути фільтри" : "Сбросить фильтры"}
-                    </Link>
+                        <option value="">
+                            {uk ? "Усі бренди" : "Все бренды"}
+                        </option>
+
+                        {brands.map((brand) => (
+                            <option
+                                key={brand.id}
+                                value={brand.slug}
+                            >
+                                {brand.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+
+                {directory.sizes_eu.length > 0 && (
+                    <label>
+                        {uk ? "Розмір взуття (EU)" : "Размер обуви (EU)"}
+
+                        <select
+                            value={filters.sizeEu ?? ""}
+                            onChange={(event) => {
+                                onChange({
+                                    sizeEu:
+                                        event.target.value || undefined,
+                                });
+                            }}
+                        >
+                            <option value="">
+                                {uk ? "Усі розміри" : "Все размеры"}
+                            </option>
+
+                            {directory.sizes_eu.map((size) => (
+                                <option
+                                    key={size.code}
+                                    value={size.code}
+                                >
+                                    {size.label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
+                <div className="store75-price-filter">
+                    <strong>
+                        {uk ? "Ціна, грн" : "Цена, грн"}
+                    </strong>
+
+                    <div>
+                        <label>
+                            {uk ? "Від" : "От"}
+
+                            <input
+                                value={min}
+                                inputMode="decimal"
+                                maxLength={15}
+                                placeholder="0"
+                                onChange={(event) =>
+                                    setMin(event.target.value)
+                                }
+                            />
+                        </label>
+
+                        <label>
+                            {uk ? "До" : "До"}
+
+                            <input
+                                value={max}
+                                inputMode="decimal"
+                                maxLength={15}
+                                placeholder="∞"
+                                onChange={(event) =>
+                                    setMax(event.target.value)
+                                }
+                            />
+                        </label>
+                    </div>
+
+                    {priceError && (
+                        <small className="store75-error" role="alert">
+                            {priceError}
+                        </small>
+                    )}
                 </div>
+
+                <label>
+                    {uk ? "Сортування" : "Сортировка"}
+
+                    <select
+                        value={filters.sort ?? "newest"}
+                        onChange={(event) => {
+                            onChange({
+                                sort: event.target.value as CatalogSort,
+                            });
+                        }}
+                    >
+                        <option value="newest">
+                            {uk
+                                ? "Останні додані"
+                                : "Последние добавленные"}
+                        </option>
+
+                        <option value="price_asc">
+                            {uk
+                                ? "Спочатку дешевші"
+                                : "Сначала дешёвые"}
+                        </option>
+
+                        <option value="price_desc">
+                            {uk
+                                ? "Спочатку дорожчі"
+                                : "Сначала дорогие"}
+                        </option>
+                    </select>
+                </label>
+
+                <label className="store75-check">
+                    <input
+                        type="checkbox"
+                        checked={filters.onlyInStock ?? false}
+                        onChange={(event) => {
+                            onChange({
+                                onlyInStock: event.target.checked,
+                            });
+                        }}
+                    />
+
+                    {uk
+                        ? "Лише в наявності"
+                        : "Только в наличии"}
+                </label>
+
+                <label className="store75-check">
+                    <input
+                        type="checkbox"
+                        checked={filters.sale ?? false}
+                        onChange={(event) => {
+                            onChange({
+                                sale: event.target.checked,
+                            });
+                        }}
+                    />
+
+                    {uk
+                        ? "Лише зі знижкою"
+                        : "Только со скидкой"}
+                </label>
+
             </div>
         </aside>
     );

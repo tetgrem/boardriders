@@ -203,7 +203,7 @@ function route(path: string[], method: "GET" | "POST"): string | null {
 
     if (
         path[1] === "directories"
-        && ["brand", "category"].includes(path[2] ?? "")
+        && ["brand", "category", "audience"].includes(path[2] ?? "")
     ) {
       if (method === "POST" && path.length === 3) {
         return `catalog71/directories/${path[2]}`;

@@ -1,6 +1,11 @@
 import { Suspense, type ReactNode } from "react";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
+import {
+    getCatalogDirectory75,
+    type CatalogCategory75,
+    type Locale,
+} from "@/lib/catalog";
 
 type Props = {
     children: ReactNode;
@@ -14,7 +19,27 @@ async function HeaderWithLocale({
 }) {
     const { locale } = await params;
 
-    return <SiteHeader locale={locale === "ru" ? "ru" : "uk"} />;
+    const language: Locale =
+        locale === "ru" ? "ru" : "uk";
+
+    let categories: CatalogCategory75[] = [];
+
+    try {
+        const directory =
+            await getCatalogDirectory75(language);
+
+        categories = directory.categories;
+
+    } catch {
+        // Keep navigation available if the catalog API is down.
+    }
+
+    return (
+        <SiteHeader
+            locale={language}
+            categories={categories}
+        />
+    );
 }
 
 async function FooterWithLocale({

@@ -21,6 +21,7 @@ export type ProductImage = {
 
 export type ProductSummary = {
     id: number;
+    suggested_variant_id?: number;
     name: string;
     slug: string;
     short_description: string | null;
@@ -103,6 +104,7 @@ export async function getProducts(
         `${API_URL}/api/v1/catalog/products?${params.toString()}`,
         {
             cache: "no-store",
+            signal: AbortSignal.timeout(12000),
             headers: {
                 Accept: "application/json",
             },
@@ -195,9 +197,35 @@ export type CatalogSort =
 
 export type CatalogFilters = {
     brand?: string;
+    categoryId?: number;
+    q?: string;
+    sizeEu?: string;
+    minPriceMinor?: number;
+    maxPriceMinor?: number;
+    sale?: boolean;
     onlyInStock?: boolean;
     sort?: CatalogSort;
     cursor?: string;
+    perPage?: number;
+};
+
+export type CatalogCategory75 = {
+    id: number;
+    parent_id: number | null;
+    depth: number;
+    sort_order: number;
+    name: string;
+    slug: string;
+};
+
+export type CatalogSize75 = {
+    code: string;
+    label: string;
+};
+
+export type CatalogDirectory75 = {
+    categories: CatalogCategory75[];
+    sizes_eu: CatalogSize75[];
 };
 
 export type CatalogPage = {
@@ -222,8 +250,38 @@ export async function getCatalogPage(
 ): Promise<CatalogPage> {
     const params = new URLSearchParams({
         locale,
-        per_page: "24",
+        per_page: String(filters.perPage ?? 24),
     });
+
+    if (filters.q) {
+        params.set("q", filters.q);
+    }
+
+    if (filters.categoryId) {
+        params.set("category_id", String(filters.categoryId));
+    }
+
+    if (filters.sizeEu) {
+        params.set("size_eu", filters.sizeEu);
+    }
+
+    if (filters.minPriceMinor !== undefined) {
+        params.set(
+            "min_price_minor",
+            String(filters.minPriceMinor)
+        );
+    }
+
+    if (filters.maxPriceMinor !== undefined) {
+        params.set(
+            "max_price_minor",
+            String(filters.maxPriceMinor)
+        );
+    }
+
+    if (filters.sale) {
+        params.set("sale", "1");
+    }
 
     if (filters.brand) {
         params.set("brand", filters.brand);
@@ -279,6 +337,35 @@ export async function getCatalogBrands(): Promise<CatalogBrand[]> {
 
     const body = (await response.json()) as {
         data: CatalogBrand[];
+    };
+
+    return body.data;
+}
+
+export async function getCatalogDirectory75(
+    locale: Locale
+): Promise<CatalogDirectory75> {
+    const params = new URLSearchParams({ locale });
+
+    const response = await fetch(
+        `${API_URL}/api/v1/catalog/filters?${params}`,
+        {
+            cache: "no-store",
+            headers: {
+                Accept: "application/json",
+            },
+            signal: AbortSignal.timeout(12000),
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Catalog filters API error: ${response.status}`
+        );
+    }
+
+    const body = await response.json() as {
+        data: CatalogDirectory75;
     };
 
     return body.data;

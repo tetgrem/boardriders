@@ -659,4 +659,340 @@ final class Catalog71Test extends TestCase
             1
         );
     }
+
+    public function test_audience751_default_directory(): void
+    {
+        $this->staff();
+
+        $response = $this->getJson(
+            self::API . '/lookups'
+        )->assertOk();
+
+        $response
+            ->assertJsonCount(3, 'audiences')
+            ->assertJsonPath('audiences.0.slug', 'men')
+            ->assertJsonPath('audiences.0.is_active', true)
+            ->assertJsonPath('audiences.1.slug', 'women')
+            ->assertJsonPath('audiences.1.is_active', true)
+            ->assertJsonPath('audiences.2.slug', 'kids')
+            ->assertJsonPath('audiences.2.is_active', false);
+    }
+
+    public function test_audience751_manager_creates_new_audience(): void
+    {
+        $this->staff();
+
+        $id = $this->postJson(
+            self::API . '/directories/audience',
+            [
+                'expected_revision' => 0,
+                'slug' => 'outdoor',
+                'name' => 'Активний відпочинок',
+                'name_ru' => 'Активный отдых',
+                'is_active' => false,
+                'sort_order' => 40,
+            ]
+        )
+            ->assertOk()
+            ->assertJsonPath('revision', 1)
+            ->assertJsonPath('kind', 'audience')
+            ->json('id');
+
+        $this->assertDatabaseHas(
+            'catalog_audiences',
+            [
+                'id' => $id,
+                'slug' => 'outdoor',
+                'is_active' => false,
+            ]
+        );
+
+        $this->getJson(
+            self::API . "/directories/audience/{$id}/history"
+        )
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.action', 'created')
+            ->assertJsonPath('0.revision', 1);
+    }
+
+    public function test_audience751_kids_can_be_enabled_in_admin(): void
+    {
+        $this->staff();
+
+        $kids = DB::table('catalog_audiences')
+            ->where('slug', 'kids')
+            ->first();
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            [
+                'id' => $kids->id,
+                'expected_revision' => 0,
+                'slug' => 'kids',
+                'name' => 'Дітям',
+                'name_ru' => 'Детям',
+                'is_active' => true,
+                'sort_order' => 30,
+            ]
+        )
+            ->assertOk()
+            ->assertJsonPath('revision', 1);
+
+        $response = $this->getJson(
+            '/api/v1/catalog/audiences?locale=uk'
+        )
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->assertTrue(
+            collect($response->json('data'))
+                ->contains('slug', 'kids')
+        );
+    }
+
+    public function test_audience751_stale_directory_revision_rejected(): void
+    {
+        $this->staff();
+
+        $men = DB::table('catalog_audiences')
+            ->where('slug', 'men')
+            ->first();
+
+        $body = [
+            'id' => $men->id,
+            'expected_revision' => 0,
+            'slug' => 'men',
+            'name' => 'Чоловіча колекція',
+            'name_ru' => 'Мужская коллекция',
+            'is_active' => true,
+            'sort_order' => 10,
+        ];
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            $body
+        )->assertOk();
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            [
+                ...$body,
+                'name' => 'Інша назва',
+            ]
+        )->assertStatus(409);
+
+        $this->assertDatabaseHas(
+            'catalog_audiences',
+            [
+                'id' => $men->id,
+                'name' => 'Чоловіча колекція',
+                'catalog_revision' => 1,
+            ]
+        );
+    }
+
+    public function test_audience751_reserved_slug_rejected(): void
+    {
+        $this->staff();
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            [
+                'expected_revision' => 0,
+                'slug' => 'products',
+                'name' => 'Новий розділ',
+                'name_ru' => 'Новый раздел',
+                'is_active' => true,
+                'sort_order' => 40,
+            ]
+        )->assertStatus(409);
+
+        $this->assertDatabaseMissing(
+            'catalog_audiences',
+            ['slug' => 'products']
+        );
+    }
+
+    public function test_audience751_assign_multiple_audiences(): void
+    {
+        $this->staff();
+
+        $id = $this->product();
+
+        $audiences = DB::table('catalog_audiences')
+            ->whereIn('slug', ['men', 'women'])
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($value): int => (int) $value)
+            ->all();
+
+        $this->change(
+            $id,
+            'details',
+            1,
+            [
+                'brand_id' => null,
+                'category_ids' => [],
+                'primary_category_id' => null,
+                'audience_ids' => $audiences,
+            ]
+        )
+            ->assertOk()
+            ->assertJsonPath('revision', 2)
+            ->assertJsonPath('audience_ids', $audiences);
+
+        $this->assertDatabaseCount(
+            'product_audiences',
+            2
+        );
+
+        $history = $this->getJson(
+            self::API . "/products/{$id}/history"
+        )->assertOk();
+
+        $payload = json_decode(
+            $history->json('0.payload_json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+
+        $this->assertSame(
+            $audiences,
+            $payload['audience_ids']
+        );
+
+        // Old clients that do not send audience_ids
+        // must not erase existing assignments.
+        $this->change(
+            $id,
+            'details',
+            2,
+            [
+                'brand_id' => null,
+                'category_ids' => [],
+                'primary_category_id' => null,
+            ]
+        )
+            ->assertOk()
+            ->assertJsonPath('audience_ids', $audiences);
+
+        // An explicit empty array clears assignments.
+        $this->change(
+            $id,
+            'details',
+            3,
+            [
+                'brand_id' => null,
+                'category_ids' => [],
+                'primary_category_id' => null,
+                'audience_ids' => [],
+            ]
+        )
+            ->assertOk()
+            ->assertJsonCount(0, 'audience_ids');
+
+        $this->assertDatabaseCount(
+            'product_audiences',
+            0
+        );
+    }
+
+    public function test_audience751_batch_rolls_back_on_invalid_audience(): void
+    {
+        $this->staff();
+
+        $id = $this->product();
+
+        $missing = (int) DB::table('catalog_audiences')
+                ->max('id') + 10000;
+
+        $this->postJson(
+            self::API . "/products/{$id}/change",
+            [
+                'action' => 'batch',
+                'expected_revision' => 1,
+
+                'changes' => [
+                    [
+                        'action' => 'status',
+                        'data' => [
+                            'status' => 'archived',
+                        ],
+                    ],
+                    [
+                        'action' => 'details',
+                        'data' => [
+                            'brand_id' => null,
+                            'category_ids' => [],
+                            'primary_category_id' => null,
+                            'audience_ids' => [$missing],
+                        ],
+                    ],
+                ],
+            ]
+        )->assertStatus(409);
+
+        $this->getJson(
+            self::API . "/products/{$id}"
+        )
+            ->assertOk()
+            ->assertJsonPath('status', 'draft')
+            ->assertJsonPath('revision', 1)
+            ->assertJsonCount(0, 'audience_ids');
+
+        $this->assertDatabaseCount(
+            'checkout_catalog_events71',
+            1
+        );
+    }
+
+    public function test_audience751_existing_slug_is_immutable(): void
+    {
+        $this->staff();
+
+        $men = DB::table('catalog_audiences')
+            ->where('slug', 'men')
+            ->first();
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            [
+                'id' => $men->id,
+                'expected_revision' => 0,
+                'slug' => 'mens',
+                'name' => 'Чоловікам',
+                'name_ru' => 'Мужчинам',
+                'is_active' => true,
+                'sort_order' => 10,
+            ]
+        )->assertStatus(409);
+
+        $this->assertDatabaseHas(
+            'catalog_audiences',
+            [
+                'id' => $men->id,
+                'slug' => 'men',
+                'catalog_revision' => 0,
+            ]
+        );
+    }
+
+    public function test_audience751_support_cannot_manage_directory(): void
+    {
+        $this->staff('support');
+
+        $this->postJson(
+            self::API . '/directories/audience',
+            [
+                'expected_revision' => 0,
+                'slug' => 'outdoor',
+                'name' => 'Активний відпочинок',
+                'name_ru' => 'Активный отдых',
+                'is_active' => true,
+                'sort_order' => 40,
+            ]
+        )->assertForbidden();
+    }
 }

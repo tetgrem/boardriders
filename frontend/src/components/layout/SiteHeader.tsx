@@ -4,32 +4,23 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCartCount } from "@/lib/cart";
+import HeaderSearch75 from "./HeaderSearch75";
+
+import type {
+    CatalogCategory75,
+} from "@/lib/catalog";
+
+import {
+    catalogUrl75,
+} from "@/lib/catalog75";
 
 type Locale = "uk" | "ru";
 type IconName = "user" | "heart" | "cart" | "search" | "menu" | "close";
-type Audience = "men" | "women" | "kids";
 
-const navigation = [
-    ["Новинки", "Новинки"],
-    ["Сноуборд", "Сноуборд"],
-    ["Лижі", "Лыжи"],
-    ["Скейт", "Скейт"],
-    ["Лонгборд", "Лонгборд"],
-    ["Вейкборд", "Вейкборд"],
-    ["Серф", "Серф"],
-    ["SUP", "SUP"],
-    ["Одяг", "Одежда"],
-    ["Взуття", "Обувь"],
-    ["Аксесуари", "Аксессуары"],
-    ["Бренди", "Бренды"],
-    ["Розпродаж", "Распродажа"],
-] as const;
 
-const audiences: { key: Audience; uk: string; ru: string }[] = [
-    { key: "men", uk: "Чоловікам", ru: "Мужчинам" },
-    { key: "women", uk: "Жінкам", ru: "Женщинам" },
-    { key: "kids", uk: "Дітям", ru: "Детям" },
-];
+
+
+
 
 function Icon({ name, className = "h-6 w-6" }: { name: IconName; className?: string }) {
     const paths = {
@@ -85,15 +76,60 @@ function ComingSoon({
 
 export default function SiteHeader({
                                        locale,
+                                       categories,
                                    }: {
     locale: Locale;
+    categories: CatalogCategory75[];
 }) {
     const ru = locale === "ru";
     const cartCount = useCartCount();
-    const [audience, setAudience] = useState<Audience>("men");
+
     const [menuOpen, setMenuOpen] = useState(false);
     const catalogHref = `/${locale}/products`;
     const homeHref = `/${locale}`;
+    const navigation = [
+        {
+            key: "new",
+            label: "Новинки",
+            href: catalogUrl75(locale, {
+                sort: "newest",
+            }),
+            sale: false,
+        },
+
+        ...categories
+            .filter((category) =>
+                category.parent_id === null
+            )
+            .map((category) => ({
+                key: `category-${category.id}`,
+                label: category.name,
+
+                href: catalogUrl75(locale, {
+                    categoryId: category.id,
+                }),
+
+                sale: false,
+            })),
+
+        {
+            key: "brands",
+            label: ru ? "Бренды" : "Бренди",
+            href: `/${locale}/brands`,
+            sale: false,
+        },
+
+        {
+            key: "sale",
+            label: ru ? "Распродажа" : "Розпродаж",
+
+            href: catalogUrl75(locale, {
+                sale: true,
+            }),
+
+            sale: true,
+        },
+    ];
 
     useEffect(() => {
         if (!menuOpen) return;
@@ -108,16 +144,35 @@ export default function SiteHeader({
             document.removeEventListener("keydown", closeOnEscape);
         };
     }, [menuOpen]);
+    const audienceTabs = (
+        <>
+            <Link
+                href={catalogHref}
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium hover:underline"
+            >
+                {ru ? "Каталог" : "Каталог"}
+            </Link>
 
-    const audienceTabs = audiences.map((item) => (
-        <button key={item.key} type="button" onClick={() => setAudience(item.key)}
-                aria-pressed={audience === item.key}
-                className={`relative pb-1 text-[14px] font-medium transition-colors ${
-                    audience === item.key ? "text-black after:absolute after:inset-x-0 after:-bottom-2 after:h-[2px] after:bg-black" : "text-[#828B8D] hover:text-black"
-                }`}>
-            {ru ? item.ru : item.uk}
-        </button>
-    ));
+            <Link
+                href={`/${locale}/brands`}
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium hover:underline"
+            >
+                {ru ? "Бренды" : "Бренди"}
+            </Link>
+
+            <Link
+                href={catalogUrl75(locale, {
+                    sale: true,
+                })}
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium text-[#EB5757] hover:underline"
+            >
+                {ru ? "Распродажа" : "Розпродаж"}
+            </Link>
+        </>
+    );
 
     return (
         <header className="relative z-40 w-full bg-white text-black">
@@ -162,17 +217,36 @@ export default function SiteHeader({
     {ru ? "Корзина" : "Кошик"}
   </span>
                     </Link>
-                    <ComingSoon icon="search" label={ru ? "Поиск" : "Пошук"} />
+                    <HeaderSearch75 locale={locale} />
                 </div>
             </div>
 
             <nav aria-label={ru ? "Категории товаров" : "Категорії товарів"}
                  className="hidden h-[60px] bg-[#F9F9F9] xl:block">
-                <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-3 px-5">
-                    {navigation.map(([uk, ruLabel], index) => (
-                        <Link key={uk} href={catalogHref}
-                              className={`whitespace-nowrap text-[13px] font-medium hover:underline ${index === navigation.length - 1 ? "text-[#EB5757]" : "text-black"}`}>
-                            {ru ? ruLabel : uk}
+                <div className="store75-header-nav mx-auto flex h-full max-w-[1360px] items-center justify-between gap-5 overflow-x-auto px-5">
+                    {navigation.map((item) => (
+                        <Link
+                            key={item.key}
+                            href={item.href}
+                            onClick={() =>
+                                setMenuOpen(false)
+                            }
+                            className={
+                                `flex min-h-[47px] items-center justify-between border-b border-[#F1F1F1] text-[15px] ${
+                                    item.sale
+                                        ? "font-semibold text-[#EB5757]"
+                                        : "text-black"
+                                }`
+                            }
+                        >
+                            {item.label}
+
+                            <span
+                                aria-hidden="true"
+                                className="text-[#828B8D]"
+                            >
+                                    ›
+                                </span>
                         </Link>
                     ))}
                 </div>
@@ -208,8 +282,13 @@ export default function SiteHeader({
                     )}
                 </Link>
             </div>
-            <div className="flex h-[45px] items-center justify-around bg-[#F9F9F9] xl:hidden">
+            <div className="flex h-[45px] items-center justify-around gap-2 bg-[#F9F9F9] px-2 xl:hidden">
                 {audienceTabs}
+
+                <HeaderSearch75
+                    locale={locale}
+                    compact
+                />
             </div>
 
             {menuOpen && (
@@ -224,12 +303,19 @@ export default function SiteHeader({
                     </div>
                     <div className="flex justify-around border-b border-[#CED4D7] px-4 py-5">{audienceTabs}</div>
                     <nav aria-label={ru ? "Категории" : "Категорії"} className="px-5 py-3">
-                        {navigation.map(([uk, ruLabel], index) => (
-                            <Link key={uk} href={catalogHref} onClick={() => setMenuOpen(false)}
-                                  className={`flex min-h-[47px] items-center justify-between border-b border-[#F1F1F1] text-[15px] ${
-                                      index === navigation.length - 1 ? "font-semibold text-[#EB5757]" : "text-black"
-                                  }`}>
-                                {ru ? ruLabel : uk}<span aria-hidden="true" className="text-[#828B8D]">›</span>
+                        {navigation.map((item) => (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                className={
+                                    `whitespace-nowrap text-[13px] font-medium hover:underline ${
+                                        item.sale
+                                            ? "text-[#EB5757]"
+                                            : "text-black"
+                                    }`
+                                }
+                            >
+                                {item.label}
                             </Link>
                         ))}
                         <div className="mt-7 flex gap-5 text-sm">
