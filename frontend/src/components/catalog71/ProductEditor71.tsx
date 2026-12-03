@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, useRef, type FormEvent, type ReactNode } from "react";
+import {
+    CommerceFields7543,
+    CommonPrices7543,
+    VariantGenerator7543,
+    PhotoUpload7543,
+    collectCommerce7543,
+    operationKey7543,
+    type EditorContext7543,
+    type CommerceRow7543,
+} from "./Commerce7543";
 import { crm, when } from "@/lib/crm65/client";
 import { catalogSlug71 } from "./catalogSlug71";
 import { productImageUrl } from "@/lib/media";
@@ -308,8 +318,14 @@ const editorSections754 = [
         description: "Размеры и модификации",
     },
     {
-        id: "history",
+        id: "commerce",
         number: "06",
+        title: "Цены и склад",
+        description: "Цены, закупки, поступления",
+    },
+    {
+        id: "history",
+        number: "07",
         title: "История изменений",
         description: "Защищённый аудит",
     },
@@ -325,6 +341,7 @@ export default function ProductEditor71({
                                             change,
                                             onDirtyChange,
                                             onDiscard,
+                                            commerceContext,
                                         }: {
     product: Product;
     lookups: Lookups;
@@ -332,6 +349,7 @@ export default function ProductEditor71({
     change: (action: string, data: Record<string, unknown>) => Promise<void>;
     onDirtyChange: (value: boolean) => void;
     onDiscard: () => void;
+    commerceContext?: EditorContext7543;
 }) {
     const [locale, setLocale] = useState("uk");
     const [activeSection, setActiveSection] =
@@ -342,10 +360,20 @@ export default function ProductEditor71({
 
     const [history, setHistory] = useState<AuditEvent[] | null>(null);
 
-    const [newVariants, setNewVariants] = useState<number[]>([]);
+    const [newVariants, setNewVariants] = useState<number[]>(
+        product.id === 0 ? [1] : []
+    );
+
+    const [generatedOptions, setGeneratedOptions] = useState<
+        Record<number, number[]>
+    >({});
+
+    const operationKey = useRef<string | null>(null);
     const [newImages, setNewImages] = useState<number[]>([]);
 
-    const [nextVariant, setNextVariant] = useState(1);
+    const [nextVariant, setNextVariant] = useState(
+        product.id === 0 ? 2 : 1
+    );
     const [nextImage, setNextImage] = useState(1);
     const locked = busy || preparing;
 
@@ -406,11 +434,106 @@ export default function ProductEditor71({
         setError(null);
     }
 
+
     function addVariant() {
-        setNewVariants((old) => [...old, nextVariant]);
-        setNextVariant((old) => old + 1);
+        if (
+            newVariants.length >= 50
+            || product.variants.length + newVariants.length >= 200
+        ) {
+            setError("Достигнут лимит вариантов товара.");
+            return;
+        }
+
+        setNewVariants(old => [...old, nextVariant]);
+        setNextVariant(old => old + 1);
+
         markDirty();
     }
+
+    function generateVariants(combinations: number[][]) {
+        const signature = (ids: number[]) =>
+            [...ids].sort((a, b) => a - b).join(",");
+
+        const existing = new Set(
+            product.variants.map(variant =>
+                signature(
+                    variant.options.map(
+                        option => option.option_id
+                    )
+                )
+            )
+        );
+
+        const available = combinations.filter(
+            options => !existing.has(signature(options))
+        );
+
+        if (available.length === 0) {
+            setError("Все выбранные комбинации уже существуют.");
+            return;
+        }
+
+        if (
+            available.length > 50
+            || available.length + product.variants.length > 200
+        ) {
+            setError("Превышен лимит вариантов товара.");
+            return;
+        }
+
+        if (
+            newVariants.length > 0
+            && !window.confirm(
+                "Заменить несохранённые новые варианты сформированными?"
+            )
+        ) {
+            return;
+        }
+
+        const rows = available.map(
+            (_, index) => nextVariant + index
+        );
+
+        const options: Record<number, number[]> = {};
+
+        rows.forEach((row, index) => {
+            options[row] = available[index];
+        });
+
+        setGeneratedOptions(options);
+        setNewVariants(rows);
+        setNextVariant(nextVariant + rows.length);
+
+        markDirty();
+    }
+
+    const commerceRows: CommerceRow7543[] = [
+        ...product.variants.map(variant => ({
+            prefix: `v_${variant.id}`,
+            variantId: variant.id,
+        })),
+
+        ...newVariants.map((row, index) => ({
+            prefix: `new_v_${row}`,
+            newIndex: index,
+        })),
+    ];
+
+    function describeOptions(ids: number[]): string {
+        return variantAttributes
+            .map(attribute => {
+                const option = attribute.options.find(
+                    item => ids.includes(item.id)
+                );
+
+                return option
+                    ? `${attribute.name}: ${option.name ?? option.code}`
+                    : null;
+            })
+            .filter(Boolean)
+            .join(" · ");
+    }
+
 
     function addImage() {
         setNewImages((old) => [...old, nextImage]);
@@ -655,6 +778,14 @@ export default function ProductEditor71({
                     data: {
                         barcode: nullableText(form, `${prefix}_barcode`),
                         weight_grams: nullableNumber(form, `${prefix}_weight`),
+                        ...(commerceContext ? {
+                            is_active: form.has(`${prefix}_active`),
+
+                            sort_order: Math.min(
+                                1000000,
+                                product.variants.length + newVariants.indexOf(row)
+                            ),
+                        } : {}),
                         option_ids: variantAttributes
                             .map((attribute) => nullableNumber(
                                 form,
@@ -755,6 +886,49 @@ export default function ProductEditor71({
                 });
             }
 
+
+            if (commerceContext) {
+                let commercial;
+
+                try {
+                    commercial = collectCommerce7543(
+                        form,
+                        commerceRows,
+                        commerceContext
+                    );
+                } catch (caught) {
+                    setActiveSection("commerce");
+                    throw caught;
+                }
+
+                if (
+                    changes.length === 0
+                    && commercial.commerce.length === 0
+                ) {
+                    setDirty(false);
+                    return;
+                }
+
+                operationKey.current ??= operationKey7543();
+
+                setHistory(null);
+
+                await change("editor_save", {
+                    operation_key: operationKey.current,
+
+                    product_id:
+                        product.id === 0 ? null : product.id,
+
+                    expected_revision: product.revision,
+
+                    changes,
+
+                    ...commercial,
+                });
+
+                return;
+            }
+
             if (changes.length === 0) {
                 setDirty(false);
                 return;
@@ -763,6 +937,7 @@ export default function ProductEditor71({
             setHistory(null);
 
             await change("batch", { changes });
+
 
         } catch (caught) {
             setError(
@@ -805,7 +980,12 @@ export default function ProductEditor71({
                         Редактор товара
                     </div>
 
-                    {editorSections754.map(section => (
+                    {editorSections754
+                        .filter(section =>
+                            (section.id !== "commerce" || commerceContext)
+                            && (section.id !== "history" || product.id > 0)
+                        )
+                        .map(section => (
                         <button
                             key={section.id}
                             type="button"
@@ -829,13 +1009,6 @@ export default function ProductEditor71({
                         </button>
                     ))}
 
-                    <div className="catalog754-editor-coming">
-                        <strong>Цены и склад</strong>
-
-                        <small>
-                            Подключаются в блоке 75.4.3
-                        </small>
-                    </div>
                 </aside>
 
                 <fieldset
@@ -844,20 +1017,35 @@ export default function ProductEditor71({
                 >
 
                     <Panel
-                        title={`Товар #${product.id}`}
+                        title={
+                            product.id === 0
+                                ? "Новый товар"
+                                : `Товар #${product.id}`
+                        }
                         sectionId="general"
                         hidden={activeSection !== "general"}
                     >
-                    <p className="crm65-muted">
-                        Ревизия: {product.revision}
-                    </p>
+                        {product.id > 0 ? (
+                            <p className="crm65-muted">
+                                Ревизия: {product.revision}
+                            </p>
+                        ) : (
+                            <p className="crm65-muted">
+                                Товар ещё не создан.
+                                Все данные сохранятся одновременно.
+                            </p>
+                        )}
 
                     <label>
                         Статус товара
                         <select name="status" defaultValue={product.status}>
                             <option value="draft">Черновик</option>
                             <option value="active">Опубликовать</option>
-                            <option value="archived">Отправить в архив</option>
+                            {product.id > 0 && (
+                                <option value="archived">
+                                    Отправить в архив
+                                </option>
+                            )}
                         </select>
                     </label>
 
@@ -1080,6 +1268,12 @@ export default function ProductEditor71({
                 </Panel>
 
                     <Panel title="Варианты товара" sectionId="variants" hidden={activeSection !== "variants"}>
+                        {commerceContext && (
+                            <VariantGenerator7543
+                                attributes={variantAttributes}
+                                onGenerate={generateVariants}
+                            />
+                        )}
                     {product.variants.map((variant) => (
                         <div
                             key={variant.id}
@@ -1201,7 +1395,35 @@ export default function ProductEditor71({
                                 {variantAttributes.map((attribute) => (
                                     <label key={attribute.id}>
                                         {attribute.name}
-                                        <select name={`new_v_${row}_${attribute.id}`}>
+                                        <select
+                                            name={`new_v_${row}_${attribute.id}`}
+
+                                            value={
+                                                attribute.options.find(option =>
+                                                    (generatedOptions[row] ?? []).includes(option.id)
+                                                )?.id ?? ""
+                                            }
+
+                                            onChange={event => {
+                                                const value = Number(event.target.value);
+
+                                                setGeneratedOptions(old => {
+                                                    const others = (old[row] ?? []).filter(
+                                                        id => !attribute.options.some(
+                                                            option => option.id === id
+                                                        )
+                                                    );
+
+                                                    return {
+                                                        ...old,
+
+                                                        [row]: value > 0
+                                                            ? [...others, value]
+                                                            : others,
+                                                    };
+                                                });
+                                            }}
+                                        >
                                             <option value="">Не используется</option>
 
                                             {attribute.options.map((item) => (
@@ -1214,9 +1436,21 @@ export default function ProductEditor71({
                                 ))}
                             </div>
 
-                            <small className="crm65-muted">
-                                Вариант создаётся неактивным.
-                            </small>
+                            {commerceContext ? (
+                                <label className="catalog71-check">
+                                    <input
+                                        type="checkbox"
+                                        name={`new_v_${row}_active`}
+                                        defaultChecked
+                                    />
+
+                                    Активный вариант
+                                </label>
+                            ) : (
+                                <small className="crm65-muted">
+                                    Вариант создаётся неактивным.
+                                </small>
+                            )}
                         </div>
                     ))}
 
@@ -1228,6 +1462,133 @@ export default function ProductEditor71({
                         + Добавить вариант
                     </button>
                 </Panel>
+
+                    {commerceContext && (
+                        <Panel
+                            title="Цены и склад"
+                            sectionId="commerce"
+                            hidden={activeSection !== "commerce"}
+                        >
+                            <p className="crm65-muted">
+                                Розничные цены в гривнах для рынка Украины.
+                                Автоматические маркетинговые акции применяются
+                                отдельно, поверх базовых цен.
+                            </p>
+
+                            {commerceContext.can_price && (
+                                <CommonPrices7543
+                                    prefixes={commerceRows.map(
+                                        row => row.prefix
+                                    )}
+                                    onDirty={markDirty}
+                                />
+                            )}
+
+                            {commerceContext.can_stock && (
+                                <div className="catalog7543-warehouse">
+                                    <label>
+                                        Склад поступления
+
+                                        <select
+                                            name="commerce_warehouse"
+
+                                            defaultValue={
+                                                commerceContext.warehouses.length === 1
+                                                    ? commerceContext.warehouses[0].id
+                                                    : ""
+                                            }
+                                        >
+                                            <option value="">
+                                                Выберите склад
+                                            </option>
+
+                                            {commerceContext.warehouses.map(
+                                                warehouse => (
+                                                    <option
+                                                        key={warehouse.id}
+                                                        value={warehouse.id}
+                                                    >
+                                                        {warehouse.name}
+                                                    </option>
+                                                )
+                                            )}
+                                        </select>
+                                    </label>
+
+                                    <small className="crm65-muted">
+                                        Количество поступления прибавляется
+                                        к существующему остатку.
+                                        Фактические остатки напрямую не изменяются.
+                                    </small>
+                                </div>
+                            )}
+
+                            {commerceRows.length === 0 && (
+                                <div className="catalog7543-common">
+                                    <strong>Нет вариантов товара</strong>
+
+                                    <p className="crm65-muted">
+                                        Сначала добавьте хотя бы один SKU.
+                                    </p>
+
+                                    <button
+                                        type="button"
+                                        className="crm65-secondary"
+                                        onClick={() => setActiveSection("variants")}
+                                    >
+                                        Перейти к вариантам →
+                                    </button>
+                                </div>
+                            )}
+
+                            {product.variants.map(variant => (
+                                <div
+                                    key={variant.id}
+                                    className="catalog7543-variant-card"
+                                >
+                                    <div className="catalog7543-variant-head">
+                                        <strong>{variant.sku}</strong>
+
+                                        <small className="crm65-muted">
+                                            {describeOptions(
+                                                variant.options.map(
+                                                    option => option.option_id
+                                                )
+                                            ) || "Без характеристик"}
+                                        </small>
+                                    </div>
+
+                                    <CommerceFields7543
+                                        prefix={`v_${variant.id}`}
+                                        variantId={variant.id}
+                                        context={commerceContext}
+                                    />
+                                </div>
+                            ))}
+
+                            {newVariants.map((row, index) => (
+                                <div
+                                    key={row}
+                                    className="catalog7543-variant-card new"
+                                >
+                                    <div className="catalog7543-variant-head">
+                                        <strong>Новый вариант {index + 1}</strong>
+
+                                        <small className="crm65-muted">
+                                            {describeOptions(
+                                                generatedOptions[row] ?? []
+                                            ) || "Без характеристик"}
+                                        </small>
+                                    </div>
+
+                                    <CommerceFields7543
+                                        prefix={`new_v_${row}`}
+                                        context={commerceContext}
+                                    />
+                                </div>
+                            ))}
+                        </Panel>
+                    )}
 
                     <Panel title="Фотографии" sectionId="images" hidden={activeSection !== "images"}>
                     <div className="catalog71-images">
@@ -1298,15 +1659,9 @@ export default function ProductEditor71({
                                 key={row}
                                 className="catalog71-image catalog71-form catalog71-pending"
                             >
-                                <label>
-                                    Новое фото
-                                    <input
-                                        type="file"
-                                        name={`new_img_${row}_file`}
-                                        accept="image/jpeg,image/png,image/webp"
-                                        required
-                                    />
-                                </label>
+                                <PhotoUpload7543
+                                    name={`new_img_${row}_file`}
+                                />
 
                                 <label>
                                     ALT UK
@@ -1399,7 +1754,11 @@ export default function ProductEditor71({
                     className="crm65-primary"
                     disabled={locked || !dirty}
                 >
-                    {locked ? "Сохраняем..." : "Сохранить товар"}
+                    {locked
+                        ? "Сохраняем..."
+                        : product.id === 0
+                            ? "Создать товар"
+                            : "Сохранить товар"}
                 </button>
             </div>
         </form>

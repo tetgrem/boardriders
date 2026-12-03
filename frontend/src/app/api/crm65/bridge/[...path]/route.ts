@@ -162,6 +162,31 @@ function route(path: string[], method: "GET" | "POST"): string | null {
   }
   if (path[0] === "catalog") {
     if (
+        method === "GET"
+        && path.length === 2
+        && path[1] === "editor"
+    ) {
+      return "catalog71/editor";
+    }
+
+    if (
+        method === "POST"
+        && path.length === 2
+        && path[1] === "editor-save"
+    ) {
+      return "catalog71/editor-save";
+    }
+
+    if (
+        method === "GET"
+        && path.length === 4
+        && path[1] === "products"
+        && /^[1-9]\d{0,15}$/.test(path[2])
+        && path[3] === "editor"
+    ) {
+      return `catalog71/products/${path[2]}/editor`;
+    }
+    if (
         path.length === 2
         && path[1] === "products"
         && (method === "GET" || method === "POST")
@@ -339,8 +364,11 @@ async function proxy(request: Request, context: Context, method: "GET" | "POST")
     }
     body = await request.text();
     const maxBodyBytes =
-        path.startsWith("catalog71/products/")
-        && path.endsWith("/change")
+        (
+            path.startsWith("catalog71/products/")
+            && path.endsWith("/change")
+        )
+        || path === "catalog71/editor-save"
             ? 6_000_000
             : path.startsWith("catalog71/directories/")
                 ? 100_000
@@ -385,7 +413,11 @@ async function proxy(request: Request, context: Context, method: "GET" | "POST")
       },
       ...(method === "POST" ? { body } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(
+          path === "catalog71/editor-save"
+              ? 60_000
+              : 12_000
+      ),
     });
     if (!response.ok) {
       const status = [400, 401, 403, 404, 409, 422, 429].includes(response.status)

@@ -26,6 +26,11 @@ final class CheckoutPaymentAttemptTest extends TestCase
     {
         parent::setUp();
 
+        CarbonImmutable::setTestNow();
+        CarbonImmutable::setTestNow(
+            CarbonImmutable::now('UTC')->startOfSecond()
+        );
+
         if (
             config('database.default') !== 'pgsql'
             || DB::connection()->getDatabaseName() !== 'boardriders_test'

@@ -280,16 +280,26 @@ final class Catalog71Products
     public function changeBatch(
         int $id,
         int $expected,
-        array $changes
+        array $changes,
+        ?callable $afterChanges = null,
+        ?callable $onNewImage = null
     ): array {
         $actor = $this->actor();
 
-        if ($changes === [] || count($changes) > 500) {
+        if (
+            ($changes === [] && $afterChanges === null)
+            || count($changes) > 500
+        ) {
             throw new DomainException('Invalid catalog changes');
         }
 
         return DB::transaction(function () use (
-            $id, $expected, $changes, $actor
+            $id,
+            $expected,
+            $changes,
+            $actor,
+            $afterChanges,
+            $onNewImage
         ): array {
             $this->writeLock();
 
@@ -322,7 +332,11 @@ final class Catalog71Products
                     'attribute_remove' => $this->removeAttribute($id, $data),
                     'variant_create' => $this->createVariant($id, $data),
                     'variant_update' => $this->updateVariant($id, $data),
-                    'image_upload' => $this->uploadImage($id, $data),
+                    'image_upload' => $this->uploadImage(
+                        $id,
+                        $data,
+                        $onNewImage
+                    ),
                     'image_update' => $this->updateImage($id, $data),
                     'image_remove' => $this->removeImage($id, $data),
                     default => throw new DomainException(
@@ -342,6 +356,17 @@ final class Catalog71Products
                 ], true)) {
                     $checkPublication = true;
                 }
+            }
+
+            if ($afterChanges !== null) {
+                $commercial = $afterChanges($id, $events);
+
+                $events[] = [
+                    'action' => 'commercial',
+                    'payload' => $commercial,
+                ];
+
+                $checkPublication = true;
             }
 
             if ($checkPublication
@@ -774,7 +799,7 @@ final class Catalog71Products
             'product_id' => $id,
             'sku' => $sku,
             'barcode' => $data['barcode'] ?? null,
-            'is_active' => false,
+            'is_active' => (bool) ($data['is_active'] ?? false),
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'weight_grams' => $data['weight_grams'] ?? null,
             'created_at' => now(),
@@ -794,7 +819,7 @@ final class Catalog71Products
             'sku' => $sku,
             'barcode' => $data['barcode'] ?? null,
             'option_ids' => $optionIds,
-            'is_active' => false,
+            'is_active' => (bool) ($data['is_active'] ?? false),
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'weight_grams' => $data['weight_grams'] ?? null,
         ];
@@ -932,7 +957,11 @@ final class Catalog71Products
         }
     }
 
-    private function uploadImage(int $id, array $data): array
+    private function uploadImage(
+        int $id,
+        array $data,
+        ?callable $onNewImage = null
+    ): array
     {
         $bytes = base64_decode($data['base64'], true);
 
@@ -986,7 +1015,12 @@ final class Catalog71Products
         if ((clone $images)->where('path', $path)->exists()) {
             throw new DomainException('Image already attached');
         }
-
+        if (
+            $onNewImage !== null
+            && !Storage::disk('public')->exists($path)
+        ) {
+            $onNewImage($path);
+        }
         if (!Storage::disk('public')->put($path, $bytes)) {
             throw new RuntimeException('Image storage write failed');
         }

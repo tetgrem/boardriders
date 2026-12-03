@@ -1302,6 +1302,7 @@ Route::middleware(['auth:sanctum'])
 Route::middleware(['auth:sanctum'])
     ->prefix('v1/admin/catalog71')
     ->group(function (): void {
+
         $controller =
             \App\Http\Controllers\Api\Catalog71Controller::class;
 
@@ -1312,6 +1313,26 @@ Route::middleware(['auth:sanctum'])
         Route::post('/products', [$controller, 'create'])
             ->middleware('throttle:20,1')
             ->name('catalog71.products.create');
+
+        Route::post('/products/complete', [$controller, 'createComplete'])
+            ->middleware('throttle:10,1')
+            ->name('catalog7543.products.complete');
+
+        Route::get('/editor', [$controller, 'editorContext'])
+            ->middleware('throttle:30,1')
+            ->name('catalog7543.editor.create');
+
+        Route::get(
+            '/products/{productId}/editor',
+            [$controller, 'editorContext']
+        )
+            ->whereNumber('productId')
+            ->middleware('throttle:30,1')
+            ->name('catalog7543.editor.show');
+
+        Route::post('/editor-save', [$controller, 'editorSave'])
+            ->middleware('throttle:15,1')
+            ->name('catalog7543.editor.save');
 
         Route::get('/products/{productId}', [$controller, 'show'])
             ->whereNumber('productId')
@@ -1468,6 +1489,7 @@ Route::middleware(['auth:sanctum'])
 Route::middleware(['auth:sanctum'])
     ->prefix('v1/admin/crm74')
     ->group(function (): void {
+
         $controller =
             \App\Http\Controllers\Api\Crm74CustomersController::class;
 
@@ -1518,4 +1540,5 @@ Route::middleware(['auth:sanctum'])
             ])
             ->middleware('throttle:60,1')
             ->name('crm74.customers.section');
+
     });

@@ -123,6 +123,364 @@ final class Catalog71Controller extends Controller
         return $this->run(fn () => $products->create($data), 201);
     }
 
+
+    public function editorContext(
+        ?int $productId = null
+    ): JsonResponse {
+        return $this->run(
+            fn () => app(
+                \App\Services\Catalog75\Catalog7543Editor::class
+            )->read($productId)
+        );
+    }
+
+    public function editorSave(
+        Request $request,
+        Catalog71Products $products
+    ): JsonResponse {
+        $products->actor();
+
+        $actions = 'details,translation,status,attribute,'
+            . 'attribute_remove,variant_create,variant_update,'
+            . 'image_upload,image_update,image_remove';
+
+        $maxAmount = (int) config(
+            'pricing73.max_amount_minor',
+            100000000000
+        );
+
+        $input = $request->validate([
+            'operation_key' => ['required', 'uuid'],
+
+            'product_id' => [
+                'present', 'nullable', 'integer', 'min:1',
+            ],
+
+            'expected_revision' => [
+                'required', 'integer', 'min:0', 'max:2147483646',
+            ],
+
+            'warehouse_id' => [
+                'nullable', 'integer', 'min:1',
+            ],
+
+            'changes' => ['present', 'array', 'max:500'],
+
+            'changes.*' => [
+                'required', 'array:action,data',
+            ],
+
+            'changes.*.action' => [
+                'required', 'in:' . $actions,
+            ],
+
+            'changes.*.data' => ['required', 'array'],
+
+            'commerce' => ['present', 'array', 'max:200'],
+
+            'commerce.*' => [
+                'required',
+                'array:variant_id,new_index,price,supplier,quantity',
+            ],
+
+            'commerce.*.variant_id' => [
+                'nullable', 'integer', 'min:1',
+            ],
+
+            'commerce.*.new_index' => [
+                'nullable', 'integer', 'min:0', 'max:49',
+            ],
+
+            'commerce.*.price' => [
+                'sometimes', 'array:price_minor,compare_at_minor,expected_revision',
+            ],
+
+            'commerce.*.price.price_minor' => [
+                'required_with:commerce.*.price',
+                'integer', 'min:0', 'max:' . $maxAmount,
+            ],
+
+            'commerce.*.price.compare_at_minor' => [
+                'nullable', 'integer', 'min:1', 'max:' . $maxAmount,
+            ],
+
+            'commerce.*.price.expected_revision' => [
+                'required_with:commerce.*.price',
+                'integer', 'min:0', 'max:2147483646',
+            ],
+
+            'commerce.*.supplier' => [
+                'sometimes',
+                'array:supplier_id,cost_minor,tax_mode,min_order_quantity,expected_revision',
+            ],
+
+            'commerce.*.supplier.supplier_id' => [
+                'required_with:commerce.*.supplier',
+                'integer', 'min:1',
+            ],
+
+            'commerce.*.supplier.cost_minor' => [
+                'required_with:commerce.*.supplier',
+                'integer', 'min:1', 'max:' . $maxAmount,
+            ],
+
+            'commerce.*.supplier.tax_mode' => [
+                'required_with:commerce.*.supplier',
+                'in:net,gross',
+            ],
+
+            'commerce.*.supplier.min_order_quantity' => [
+                'required_with:commerce.*.supplier',
+                'integer', 'min:1', 'max:1000000',
+            ],
+
+            'commerce.*.supplier.expected_revision' => [
+                'required_with:commerce.*.supplier',
+                'integer', 'min:0', 'max:2147483646',
+            ],
+
+            'commerce.*.quantity' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:' . (int) config(
+                    'warehouse72.max_line_quantity',
+                    1000000
+                ),
+            ],
+        ]);
+
+        if (
+            !array_is_list($input['changes'])
+            || !array_is_list($input['commerce'])
+        ) {
+            abort(422, 'Invalid editor lists');
+        }
+
+        $changes = [];
+
+        $newVariantCount = 0;
+        $imageBytes = 0;
+        $statusCount = 0;
+
+        foreach ($input['changes'] as $change) {
+            $action = $change['action'];
+
+            $values = \Illuminate\Support\Facades\Validator::make(
+                $change['data'],
+                $this->actionRules($action)
+            )->validate();
+
+            if ($action === 'variant_create') {
+                $newVariantCount++;
+
+                $values['is_active'] =
+                    (bool) ($values['is_active'] ?? true);
+            }
+
+            if ($action === 'status') {
+                $statusCount++;
+            }
+
+            if ($action === 'image_upload') {
+                $imageBytes += strlen($values['base64']);
+            }
+
+            $changes[] = [
+                'action' => $action,
+                'data' => $values,
+            ];
+        }
+
+        if (
+            $newVariantCount > 50
+            || $statusCount > 1
+            || $imageBytes > 5592408
+        ) {
+            abort(422, 'Editor limits exceeded');
+        }
+
+        /*
+         * Дополнительная проверка вложенных структур.
+         */
+
+        foreach ($input['commerce'] as $line) {
+            if (isset($line['price'])) {
+                \Illuminate\Support\Facades\Validator::make(
+                    $line['price'],
+                    [
+                        'price_minor' => [
+                            'required', 'integer',
+                            'min:0', 'max:' . $maxAmount,
+                        ],
+                        'expected_revision' => [
+                            'required', 'integer',
+                            'min:0', 'max:2147483646',
+                        ],
+                    ]
+                )->validate();
+            }
+
+            if (isset($line['supplier'])) {
+                \Illuminate\Support\Facades\Validator::make(
+                    $line['supplier'],
+                    [
+                        'supplier_id' => [
+                            'required', 'integer', 'min:1',
+                        ],
+                        'cost_minor' => [
+                            'required', 'integer',
+                            'min:1', 'max:' . $maxAmount,
+                        ],
+                        'tax_mode' => [
+                            'required', 'in:net,gross',
+                        ],
+                        'min_order_quantity' => [
+                            'required', 'integer',
+                            'min:1', 'max:1000000',
+                        ],
+                        'expected_revision' => [
+                            'required', 'integer',
+                            'min:0', 'max:2147483646',
+                        ],
+                    ]
+                )->validate();
+            }
+        }
+
+        $input['changes'] = $changes;
+
+        return $this->run(
+            fn () => app(
+                \App\Services\Catalog75\Catalog7543Editor::class
+            )->save($input)
+        );
+    }
+
+
+    public function createComplete(
+        Request $request,
+        Catalog71Products $products
+    ): JsonResponse {
+        $products->actor();
+
+        $rules = [
+            'operation_key' => [
+                'required',
+                'uuid',
+            ],
+
+            'status' => [
+                'required',
+                'in:draft,active',
+            ],
+
+            'translation' => [
+                'required',
+                'array:name,slug,short_description,description,seo_title,seo_description',
+            ],
+
+            'details' => [
+                'required',
+                'array:brand_id,category_ids,primary_category_id,audience_ids',
+            ],
+
+            'attributes' => [
+                'sometimes',
+                'array',
+                'max:100',
+            ],
+
+            'attributes.*' => [
+                'required',
+                'array:attribute_id,value',
+            ],
+
+            'attributes.*.attribute_id' => [
+                'required',
+                'integer',
+                'min:1',
+                'distinct',
+            ],
+
+            'attributes.*.value' => [
+                'present',
+            ],
+
+            'warehouse_id' => [
+                'nullable',
+                'integer',
+                'min:1',
+            ],
+
+            'variants' => [
+                'present',
+                'array',
+                'max:50',
+            ],
+
+            'variants.*' => [
+                'required',
+                'array:sku,barcode,weight_grams,option_ids,is_active,price_minor,compare_at_minor,quantity',
+            ],
+
+            'variants.*.price_minor' => [
+                'nullable',
+                'integer',
+                'min:0',
+                'max:100000000000',
+            ],
+
+            'variants.*.compare_at_minor' => [
+                'nullable',
+                'integer',
+                'min:1',
+                'max:100000000000',
+            ],
+
+            'variants.*.quantity' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:1000000',
+            ],
+        ];
+
+        /*
+         * Повторно используем проверенные правила
+         * обычного редактора каталога.
+         */
+
+        foreach ($this->actionRules('translation') as $field => $rule) {
+            if ($field !== 'locale') {
+                $rules['translation.' . $field] = $rule;
+            }
+        }
+
+        foreach ($this->actionRules('details') as $field => $rule) {
+            $rules['details.' . $field] = $rule;
+        }
+
+        foreach ($this->actionRules('variant_create') as $field => $rule) {
+            if ($field !== 'sort_order') {
+                $rules['variants.*.' . $field] = $rule;
+            }
+        }
+
+        $data = $request->validate($rules);
+
+        if (!array_is_list($data['variants'])) {
+            abort(422, 'Variants must be a list');
+        }
+
+        return $this->run(
+            fn () => app(
+                \App\Services\Catalog75\Catalog7543Creation::class
+            )->create($data),
+            201
+        );
+    }
+
     public function change(
         Request $request,
         int $productId,
@@ -237,6 +595,10 @@ final class Catalog71Controller extends Controller
             ],
 
             'variant_create' => [
+                'is_active' => [
+                    'sometimes',
+                    'boolean',
+                ],
                 'sku' => [
                     'nullable', 'string', 'max:100',
                     'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/D',

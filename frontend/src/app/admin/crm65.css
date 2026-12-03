@@ -4503,3 +4503,212 @@ button.crm74-metric:hover {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+
+
+/* =============================================
+   BOARDRIDERS 75.4.3 — COMPLETE PRODUCT EDITOR
+   ============================================= */
+
+.catalog7543-commerce {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.catalog7543-commerce-heading {
+    color: #a4adbc;
+    font-size: 12px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.catalog7543-common,
+.catalog7543-generator,
+.catalog7543-warehouse {
+    display: grid;
+    gap: 14px;
+
+    margin-bottom: 20px;
+    padding: 20px;
+
+    background: #20252e;
+    border: 1px solid #39424e;
+    border-radius: 11px;
+}
+
+.catalog7543-common > strong,
+.catalog7543-generator > strong {
+    color: #f0f3f8;
+    font-size: 15px;
+}
+
+.catalog7543-common button,
+.catalog7543-generator > button {
+    justify-self: start;
+}
+
+.catalog7543-price-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.catalog7543-price-grid input {
+    font-size: 15px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Variant cards */
+
+.catalog7543-variant-card {
+    min-width: 0;
+    margin-bottom: 18px;
+    overflow: hidden;
+
+    border: 1px solid #39414d;
+    border-radius: 11px;
+    background: #1d222b;
+}
+
+.catalog7543-variant-card.new {
+    border-style: dashed;
+    border-color: #806245;
+}
+
+.catalog7543-variant-head {
+    display: grid;
+    gap: 7px;
+
+    background: #262c36;
+    padding: 17px 20px;
+    border-bottom: 1px solid #39414d;
+}
+
+.catalog7543-variant-head strong {
+    color: #f0f3f8;
+    font-size: 14px;
+}
+
+.catalog7543-variant-card .catalog7543-commerce {
+    padding: 20px;
+}
+
+/* Stock */
+
+.catalog7543-stock-info {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.catalog7543-stock-info span {
+    display: grid;
+    gap: 6px;
+
+    padding: 12px;
+
+    color: #a4adbc;
+    background: #181c23;
+    border: 1px solid #353d49;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.catalog7543-stock-info strong {
+    color: #e9edf4;
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+}
+
+.catalog7543-stock-info span:last-child strong {
+    color: #78cd9c;
+}
+
+/* SKU generator */
+
+.catalog7543-generator small {
+    display: block;
+    color: #a4adbc;
+    margin-bottom: 8px;
+}
+
+.catalog7543-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.catalog7543-options button {
+    min-width: 42px;
+
+    padding: 8px 12px;
+
+    background: #15191f;
+    color: #bec7d3;
+
+    border: 1px solid #3b4451;
+    border-radius: 7px;
+
+    cursor: pointer;
+    font-size: 12px;
+
+    transition:
+            background .15s,
+            color .15s,
+            border-color .15s;
+}
+
+.catalog7543-options button:hover {
+    border-color: #f68749;
+}
+
+.catalog7543-options button.active {
+    color: #ffb182;
+    background: #432e25;
+    border-color: #f68749;
+}
+
+/* Photo preview */
+
+.catalog7543-upload {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.catalog7543-upload img {
+    display: block;
+    width: 100%;
+    height: 200px;
+    max-height: 200px;
+    object-fit: contain;
+
+    background: #eceef1;
+    border-radius: 8px;
+}
+
+.catalog7543-upload input[type="file"] {
+    max-width: 100%;
+}
+
+@media (max-width: 760px) {
+    .catalog7543-price-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .catalog7543-variant-card .catalog7543-commerce,
+    .catalog7543-common,
+    .catalog7543-generator,
+    .catalog7543-warehouse {
+        padding: 14px;
+    }
+
+    .catalog7543-stock-info span {
+        padding: 8px;
+        font-size: 10px;
+    }
+}

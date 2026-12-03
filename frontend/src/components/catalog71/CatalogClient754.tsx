@@ -110,7 +110,7 @@ const defaults: Filters = {
     sort: "newest",
 };
 
-const statuses = {
+const statuses: Record<Product["status"], string> = {
     draft: "Черновик",
     active: "Активный",
     archived: "Архивный",
@@ -148,7 +148,11 @@ function Photo({ url }: { url: string | null }) {
 }
 
 function Price({ row }: { row: ProductRow }) {
-    if (row.min_price_minor === null) {
+    const minPrice = row.min_price_minor;
+    const maxPrice = row.max_price_minor;
+    const compareAt = row.compare_at_minor;
+
+    if (minPrice === null) {
         return (
             <span className={styles.muted}>
                 Нет цены
@@ -157,31 +161,34 @@ function Price({ row }: { row: ProductRow }) {
     }
 
     const range =
-        row.max_price_minor !== null
-        && row.max_price_minor !== row.min_price_minor;
+        maxPrice !== null &&
+        maxPrice !== minPrice;
 
     return (
         <div className={styles.price}>
             <strong>
                 {range ? "от " : ""}
-                {money(row.min_price_minor)}
+                {money(minPrice)}
             </strong>
 
-            {range && (
+            {range && maxPrice !== null && (
                 <small>
-                    до {money(row.max_price_minor)}
+                    до {money(maxPrice)}
                 </small>
             )}
 
-            {!range && row.compare_at_minor !== null && (
-                <s>{money(row.compare_at_minor)}</s>
-            )}
+            {!range &&
+                compareAt !== null &&
+                compareAt > minPrice && (
+                    <s>{money(compareAt)}</s>
+                )}
 
-            {row.priced_variant_count < row.active_variant_count && (
-                <small className={styles.warning}>
-                    Не все SKU с ценой
-                </small>
-            )}
+            {row.priced_variant_count <
+                row.active_variant_count && (
+                    <small className={styles.warning}>
+                        Не все SKU с ценой
+                    </small>
+                )}
         </div>
     );
 }
@@ -197,9 +204,14 @@ export default function CatalogClient754() {
         "list" | "create" | "edit"
     >("list");
 
-    const [lookups, setLookups] = useState<Lookups | null>(null);
-    const [data, setData] = useState<ProductPage | null>(null);
-    const [product, setProduct] = useState<Product | null>(null);
+    const [lookups, setLookups] =
+        useState<Lookups | null>(null);
+
+    const [data, setData] =
+        useState<ProductPage | null>(null);
+
+    const [product, setProduct] =
+        useState<Product | null>(null);
 
     const [dirty, setDirty] = useState(false);
     const [editorReset, setEditorReset] = useState(0);
@@ -208,7 +220,8 @@ export default function CatalogClient754() {
     const [query, setQuery] = useState("");
     const [draftQuery, setDraftQuery] = useState("");
 
-    const [filters, setFilters] = useState<Filters>(defaults);
+    const [filters, setFilters] =
+        useState<Filters>(defaults);
 
     const [page, setPage] = useState(1);
     const [refresh, setRefresh] = useState(0);
@@ -216,13 +229,19 @@ export default function CatalogClient754() {
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
 
-    const [error, setError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [error, setError] =
+        useState<string | null>(null);
+
+    const [notice, setNotice] =
+        useState<string | null>(null);
 
     const busyRef = useRef(false);
 
     const fail = useCallback((caught: unknown) => {
-        if (caught instanceof CrmError && caught.status === 401) {
+        if (
+            caught instanceof CrmError &&
+            caught.status === 401
+        ) {
             router.replace("/admin/login");
             return;
         }
@@ -235,7 +254,11 @@ export default function CatalogClient754() {
     }, [router]);
 
     const loadLookups = useCallback(async () => {
-        setLookups(await crm<Lookups>("catalog/lookups"));
+        const result = await crm<Lookups>(
+            "catalog/lookups"
+        );
+
+        setLookups(result);
     }, []);
 
     useEffect(() => {
@@ -243,10 +266,14 @@ export default function CatalogClient754() {
 
         crm<Lookups>("catalog/lookups")
             .then(result => {
-                if (live) setLookups(result);
+                if (live) {
+                    setLookups(result);
+                }
             })
             .catch(caught => {
-                if (live) fail(caught);
+                if (live) {
+                    fail(caught);
+                }
             });
 
         return () => {
@@ -255,7 +282,12 @@ export default function CatalogClient754() {
     }, [fail]);
 
     useEffect(() => {
-        if (screen !== "list" || tab !== "products") return;
+        if (
+            screen !== "list" ||
+            tab !== "products"
+        ) {
+            return;
+        }
 
         let live = true;
 
@@ -267,15 +299,25 @@ export default function CatalogClient754() {
             page: String(page),
         });
 
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) params.set(key, value);
-        });
+        Object.entries(filters).forEach(
+            ([key, value]) => {
+                if (value) {
+                    params.set(key, value);
+                }
+            }
+        );
 
-        if (query) params.set("q", query);
+        if (query) {
+            params.set("q", query);
+        }
 
-        crm<ProductPage>(`catalog/products?${params}`)
+        crm<ProductPage>(
+            `catalog/products?${params.toString()}`
+        )
             .then(result => {
-                if (live) setData(result);
+                if (live) {
+                    setData(result);
+                }
             })
             .catch(caught => {
                 if (live) {
@@ -284,37 +326,67 @@ export default function CatalogClient754() {
                 }
             })
             .finally(() => {
-                if (live) setLoading(false);
+                if (live) {
+                    setLoading(false);
+                }
             });
 
         return () => {
             live = false;
         };
-    }, [query, filters, page, refresh, fail, screen, tab]);
+    }, [
+        query,
+        filters,
+        page,
+        refresh,
+        fail,
+        screen,
+        tab,
+    ]);
+
+    const hasUnsavedChanges =
+        (screen === "edit" && dirty) ||
+        (screen === "create" &&
+            newName.trim() !== "");
 
     useEffect(() => {
-        if (screen !== "create" || !newName.trim()) return;
+        if (!hasUnsavedChanges) {
+            return;
+        }
 
-        function beforeUnload(event: BeforeUnloadEvent) {
+        function beforeUnload(
+            event: BeforeUnloadEvent
+        ) {
             event.preventDefault();
             event.returnValue = "";
         }
 
-        window.addEventListener("beforeunload", beforeUnload);
+        window.addEventListener(
+            "beforeunload",
+            beforeUnload
+        );
 
         return () => {
-            window.removeEventListener("beforeunload", beforeUnload);
+            window.removeEventListener(
+                "beforeunload",
+                beforeUnload
+            );
         };
-    }, [screen, newName]);
+    }, [hasUnsavedChanges]);
 
     function reloadList() {
         setRefresh(value => value + 1);
     }
 
-    async function execute(callback: () => Promise<void>) {
-        if (busyRef.current) return;
+    async function execute(
+        callback: () => Promise<void>
+    ) {
+        if (busyRef.current) {
+            return;
+        }
 
         busyRef.current = true;
+
         setBusy(true);
         setError(null);
         setNotice(null);
@@ -329,7 +401,10 @@ export default function CatalogClient754() {
         }
     }
 
-    function changeFilter(key: keyof Filters, value: string) {
+    function changeFilter(
+        key: keyof Filters,
+        value: string
+    ) {
         setFilters(old => ({
             ...old,
             [key]: value,
@@ -343,16 +418,14 @@ export default function CatalogClient754() {
         setQuery("");
         setDraftQuery("");
         setPage(1);
+
         reloadList();
     }
 
     function back() {
-        const unsaved =
-            dirty || (screen === "create" && newName.trim() !== "");
-
         if (
-            unsaved
-            && !window.confirm(
+            hasUnsavedChanges &&
+            !window.confirm(
                 "Есть несохранённые изменения. Вернуться к списку?"
             )
         ) {
@@ -379,10 +452,16 @@ export default function CatalogClient754() {
         });
     }
 
-    async function createProduct(event: FormEvent<HTMLFormElement>) {
+    async function createProduct(
+        event: FormEvent<HTMLFormElement>
+    ) {
         event.preventDefault();
 
-        if (!newName.trim()) return;
+        const name = newName.trim();
+
+        if (!name) {
+            return;
+        }
 
         await execute(async () => {
             const result = await crm<Product>(
@@ -390,7 +469,7 @@ export default function CatalogClient754() {
                 {
                     method: "POST",
                     body: {
-                        name: newName.trim(),
+                        name,
                     },
                 }
             );
@@ -410,7 +489,9 @@ export default function CatalogClient754() {
         action: string,
         values: Record<string, unknown>
     ) {
-        if (!product) return;
+        if (!product) {
+            return;
+        }
 
         const current = product;
 
@@ -421,13 +502,15 @@ export default function CatalogClient754() {
                     method: "POST",
                     body: {
                         action,
-                        expected_revision: current.revision,
+                        expected_revision:
+                        current.revision,
                         ...values,
                     },
                 }
             );
 
             setProduct(updated);
+
             setNotice("Изменения сохранены.");
 
             reloadList();
@@ -439,12 +522,16 @@ export default function CatalogClient754() {
         values: Record<string, unknown>
     ) {
         await execute(async () => {
-            await crm(`catalog/directories/${kind}`, {
-                method: "POST",
-                body: values,
-            });
+            await crm(
+                `catalog/directories/${kind}`,
+                {
+                    method: "POST",
+                    body: values,
+                }
+            );
 
             await loadLookups();
+
             reloadList();
 
             setNotice("Справочник сохранён.");
@@ -454,16 +541,40 @@ export default function CatalogClient754() {
     const summary = data?.summary;
 
     const stats = [
-        ["Всего товаров", summary?.total, "all"],
-        ["Активные", summary?.active, "active"],
-        ["Черновики", summary?.draft, "draft"],
+        [
+            "Всего товаров",
+            summary?.total,
+            "all",
+        ],
+        [
+            "Активные",
+            summary?.active,
+            "active",
+        ],
+        [
+            "Черновики",
+            summary?.draft,
+            "draft",
+        ],
         [
             "Активные без остатка",
             summary?.active_out_of_stock,
             "out_of_stock",
         ],
-        ["Архив", summary?.archived, "archived"],
+        [
+            "Архив",
+            summary?.archived,
+            "archived",
+        ],
     ] as const;
+
+    const productTitle =
+        product?.translations.find(
+            item => item.locale === "uk"
+        )?.name ??
+        (product
+            ? `Товар #${product.id}`
+            : "Карточка товара");
 
     return (
         <div className="catalog71-page">
@@ -484,9 +595,7 @@ export default function CatalogClient754() {
 
                     <p className="crm65-muted">
                         {screen === "edit"
-                            ? product?.translations.find(
-                            t => t.locale === "uk"
-                        )?.name ?? `Товар #${product?.id}`
+                            ? productTitle
                             : "Ассортимент, цены, остатки и справочники"}
                     </p>
                 </div>
@@ -506,11 +615,19 @@ export default function CatalogClient754() {
                             <button
                                 type="button"
                                 className="crm65-secondary"
-                                disabled={busy || (tab === "products" && loading)}
-                                onClick={() => void execute(async () => {
-                                    await loadLookups();
-                                    reloadList();
-                                })}
+                                disabled={
+                                    busy ||
+                                    (
+                                        tab === "products" &&
+                                        loading
+                                    )
+                                }
+                                onClick={() =>
+                                    void execute(async () => {
+                                        await loadLookups();
+                                        reloadList();
+                                    })
+                                }
                             >
                                 ↻ Обновить
                             </button>
@@ -521,6 +638,8 @@ export default function CatalogClient754() {
                                     className="crm65-primary"
                                     disabled={busy || !lookups}
                                     onClick={() => {
+                                        setNewName("");
+                                        setDirty(false);
                                         setScreen("create");
                                         setError(null);
                                         setNotice(null);
@@ -535,13 +654,19 @@ export default function CatalogClient754() {
             </div>
 
             {error && (
-                <p className="crm65-error" role="alert">
+                <p
+                    className="crm65-error"
+                    role="alert"
+                >
                     {error}
                 </p>
             )}
 
             {notice && (
-                <p className="catalog71-success" role="status">
+                <p
+                    className="catalog71-success"
+                    role="status"
+                >
                     {notice}
                 </p>
             )}
@@ -560,9 +685,12 @@ export default function CatalogClient754() {
                                     required
                                     maxLength={255}
                                     value={newName}
+                                    disabled={busy}
                                     placeholder="Например, Nike Air Force 1"
                                     onChange={event =>
-                                        setNewName(event.target.value)
+                                        setNewName(
+                                            event.target.value
+                                        )
                                     }
                                 />
                             </label>
@@ -573,14 +701,20 @@ export default function CatalogClient754() {
                                 <input
                                     readOnly
                                     className="catalog71-generated"
-                                    value={catalogSlug71(newName)}
+                                    value={
+                                        catalogSlug71(newName)
+                                    }
                                     placeholder="Формируется из названия"
                                 />
                             </label>
 
                             <button
+                                type="submit"
                                 className="crm65-primary"
-                                disabled={busy || !newName.trim()}
+                                disabled={
+                                    busy ||
+                                    !newName.trim()
+                                }
                             >
                                 {busy
                                     ? "Создаём..."
@@ -593,8 +727,9 @@ export default function CatalogClient754() {
                         <h3>Новый товар</h3>
 
                         <p>
-                            После создания черновика откроется
-                            полноценная карточка товара.
+                            После создания черновика
+                            откроется полноценная
+                            карточка товара.
                         </p>
 
                         <ol>
@@ -610,7 +745,9 @@ export default function CatalogClient754() {
             ) : screen === "edit" ? (
                 product && lookups ? (
                     <ProductEditor71
-                        key={`${product.id}-${product.revision}-${editorReset}`}
+                        key={
+                            `${product.id}-${product.revision}-${editorReset}`
+                        }
                         product={product}
                         lookups={lookups}
                         busy={busy}
@@ -618,7 +755,9 @@ export default function CatalogClient754() {
                         onDirtyChange={setDirty}
                         onDiscard={() => {
                             setDirty(false);
-                            setEditorReset(value => value + 1);
+                            setEditorReset(
+                                value => value + 1
+                            );
                         }}
                     />
                 ) : (
@@ -632,8 +771,14 @@ export default function CatalogClient754() {
                         <button
                             type="button"
                             disabled={busy}
-                            className={tab === "products" ? "active" : ""}
-                            onClick={() => setTab("products")}
+                            className={
+                                tab === "products"
+                                    ? "active"
+                                    : ""
+                            }
+                            onClick={() =>
+                                setTab("products")
+                            }
                         >
                             Товары
                         </button>
@@ -641,8 +786,14 @@ export default function CatalogClient754() {
                         <button
                             type="button"
                             disabled={busy}
-                            className={tab === "directories" ? "active" : ""}
-                            onClick={() => setTab("directories")}
+                            className={
+                                tab === "directories"
+                                    ? "active"
+                                    : ""
+                            }
+                            onClick={() =>
+                                setTab("directories")
+                            }
                         >
                             Справочники
                         </button>
@@ -663,39 +814,53 @@ export default function CatalogClient754() {
                     ) : (
                         <>
                             <div className={styles.stats}>
-                                {stats.map(([title, value, key]) => (
-                                    <button
-                                        key={key}
-                                        type="button"
-                                        disabled={loading || busy}
-                                        onClick={() => {
-                                            setFilters({
-                                                ...defaults,
-                                                status: key === "out_of_stock"
-                                                    ? "active"
-                                                    : key,
-                                                stock_status: key === "out_of_stock"
-                                                    ? "out_of_stock"
-                                                    : "all",
-                                            });
+                                {stats.map(
+                                    ([title, value, key]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            disabled={
+                                                loading || busy
+                                            }
+                                            onClick={() => {
+                                                setFilters({
+                                                    ...defaults,
+                                                    status:
+                                                        key === "out_of_stock"
+                                                            ? "active"
+                                                            : key,
+                                                    stock_status:
+                                                        key === "out_of_stock"
+                                                            ? "out_of_stock"
+                                                            : "all",
+                                                });
 
-                                            setQuery("");
-                                            setDraftQuery("");
-                                            setPage(1);
-                                        }}
-                                    >
-                                        <span>{title}</span>
+                                                setQuery("");
+                                                setDraftQuery("");
+                                                setPage(1);
+                                            }}
+                                        >
+                                            <span>
+                                                {title}
+                                            </span>
 
-                                        <strong>
-                                            {value === undefined
-                                                ? "—"
-                                                : value.toLocaleString("uk-UA")}
-                                        </strong>
-                                    </button>
-                                ))}
+                                            <strong>
+                                                {value === undefined
+                                                    ? "—"
+                                                    : value.toLocaleString(
+                                                        "uk-UA"
+                                                    )}
+                                            </strong>
+                                        </button>
+                                    )
+                                )}
                             </div>
 
-                            <div className={`${styles.toolbar} catalog71-form`}>
+                            <div
+                                className={
+                                    `${styles.toolbar} catalog71-form`
+                                }
+                            >
                                 <label className={styles.search}>
                                     Поиск
 
@@ -716,15 +881,24 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.brand_id}
-                                        onChange={e => changeFilter(
-                                            "brand_id", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "brand_id",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        <option value="">Все бренды</option>
+                                        <option value="">
+                                            Все бренды
+                                        </option>
 
                                         {lookups?.brands.map(item => (
-                                            <option key={item.id} value={item.id}>
-                                                {item.name ?? `#${item.id}`}
+                                            <option
+                                                key={item.id}
+                                                value={item.id}
+                                            >
+                                                {item.name ??
+                                                    `#${item.id}`}
                                             </option>
                                         ))}
                                     </select>
@@ -735,15 +909,24 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.category_id}
-                                        onChange={e => changeFilter(
-                                            "category_id", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "category_id",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        <option value="">Все категории</option>
+                                        <option value="">
+                                            Все категории
+                                        </option>
 
                                         {lookups?.categories.map(item => (
-                                            <option key={item.id} value={item.id}>
-                                                {item.name ?? `#${item.id}`}
+                                            <option
+                                                key={item.id}
+                                                value={item.id}
+                                            >
+                                                {item.name ??
+                                                    `#${item.id}`}
                                             </option>
                                         ))}
                                     </select>
@@ -754,15 +937,24 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.audience_id}
-                                        onChange={e => changeFilter(
-                                            "audience_id", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "audience_id",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        <option value="">Все аудитории</option>
+                                        <option value="">
+                                            Все аудитории
+                                        </option>
 
                                         {lookups?.audiences.map(item => (
-                                            <option key={item.id} value={item.id}>
-                                                {item.name ?? `#${item.id}`}
+                                            <option
+                                                key={item.id}
+                                                value={item.id}
+                                            >
+                                                {item.name ??
+                                                    `#${item.id}`}
                                             </option>
                                         ))}
                                     </select>
@@ -773,14 +965,28 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.status}
-                                        onChange={e => changeFilter(
-                                            "status", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "status",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        <option value="all">Все статусы</option>
-                                        <option value="active">Активные</option>
-                                        <option value="draft">Черновики</option>
-                                        <option value="archived">Архивные</option>
+                                        <option value="all">
+                                            Все статусы
+                                        </option>
+
+                                        <option value="active">
+                                            Активные
+                                        </option>
+
+                                        <option value="draft">
+                                            Черновики
+                                        </option>
+
+                                        <option value="archived">
+                                            Архивные
+                                        </option>
                                     </select>
                                 </label>
 
@@ -789,13 +995,24 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.stock_status}
-                                        onChange={e => changeFilter(
-                                            "stock_status", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "stock_status",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        <option value="all">Все остатки</option>
-                                        <option value="in_stock">В наличии</option>
-                                        <option value="out_of_stock">Нет в наличии</option>
+                                        <option value="all">
+                                            Все остатки
+                                        </option>
+
+                                        <option value="in_stock">
+                                            В наличии
+                                        </option>
+
+                                        <option value="out_of_stock">
+                                            Нет в наличии
+                                        </option>
                                     </select>
                                 </label>
 
@@ -804,15 +1021,23 @@ export default function CatalogClient754() {
 
                                     <select
                                         value={filters.sort}
-                                        onChange={e => changeFilter(
-                                            "sort", e.target.value
-                                        )}
+                                        onChange={event =>
+                                            changeFilter(
+                                                "sort",
+                                                event.target.value
+                                            )
+                                        }
                                     >
-                                        {sorts.map(([value, label]) => (
-                                            <option key={value} value={value}>
-                                                {label}
-                                            </option>
-                                        ))}
+                                        {sorts.map(
+                                            ([value, label]) => (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    {label}
+                                                </option>
+                                            )
+                                        )}
                                     </select>
                                 </label>
 
@@ -868,15 +1093,23 @@ export default function CatalogClient754() {
                                                             <button
                                                                 type="button"
                                                                 className={styles.productName}
-                                                                disabled={busy || loading}
-                                                                onClick={() => void openProduct(row.id)}
+                                                                disabled={
+                                                                    busy || loading
+                                                                }
+                                                                onClick={() =>
+                                                                    void openProduct(row.id)
+                                                                }
                                                             >
-                                                                {row.name ?? `Товар #${row.id}`}
+                                                                {row.name ??
+                                                                    `Товар #${row.id}`}
                                                             </button>
 
                                                             <small>
-                                                                {row.brand_name ?? "Без бренда"}
-                                                                {" · ID "}{row.id}
+                                                                {row.brand_name ??
+                                                                    "Без бренда"}
+
+                                                                {" · ID "}
+                                                                {row.id}
                                                             </small>
                                                         </div>
                                                     </div>
@@ -885,21 +1118,30 @@ export default function CatalogClient754() {
                                                 <td>
                                                     <div className={styles.meta}>
                                                             <span>
-                                                                {row.categories.map(
-                                                                    c => c.name ?? `#${c.id}`
-                                                                ).join(", ") || "Без категории"}
+                                                                {row.categories
+                                                                        .map(c =>
+                                                                            c.name ??
+                                                                            `#${c.id}`
+                                                                        )
+                                                                        .join(", ") ||
+                                                                    "Без категории"}
                                                             </span>
 
                                                         <small>
-                                                            {row.audiences.map(
-                                                                a => `${a.name}${a.is_active ? "" : " (выкл.)"}`
-                                                            ).join(", ") || "Без аудитории"}
+                                                            {row.audiences
+                                                                    .map(a =>
+                                                                        `${a.name}${a.is_active
+                                                                            ? ""
+                                                                            : " (выкл.)"}`
+                                                                    )
+                                                                    .join(", ") ||
+                                                                "Без аудитории"}
                                                         </small>
                                                     </div>
                                                 </td>
 
                                                 <td>
-                                                    <Price row={row}/>
+                                                    <Price row={row} />
                                                 </td>
 
                                                 <td>
@@ -908,22 +1150,33 @@ export default function CatalogClient754() {
                                                     </strong>
 
                                                     <small>
-                                                        {row.active_variant_count} активных
+                                                        {row.active_variant_count}
+                                                        {" активных"}
                                                     </small>
                                                 </td>
 
                                                 <td>
-                                                    <strong className={
-                                                        row.available_qty > 0
-                                                            ? styles.positive
-                                                            : styles.warning
-                                                    }>
-                                                        {row.available_qty.toLocaleString("uk-UA")} шт.
+                                                    <strong
+                                                        className={
+                                                            row.available_qty > 0
+                                                                ? styles.positive
+                                                                : styles.warning
+                                                        }
+                                                    >
+                                                        {row.available_qty.toLocaleString(
+                                                            "uk-UA"
+                                                        )}
+
+                                                        {" шт."}
                                                     </strong>
                                                 </td>
 
                                                 <td>
-                                                        <span className={`catalog71-state ${row.status}`}>
+                                                        <span
+                                                            className={
+                                                                `catalog71-state ${row.status}`
+                                                            }
+                                                        >
                                                             {statuses[row.status]}
                                                         </span>
                                                 </td>
@@ -936,8 +1189,12 @@ export default function CatalogClient754() {
                                                     <button
                                                         type="button"
                                                         className="crm65-secondary"
-                                                        disabled={busy || loading}
-                                                        onClick={() => void openProduct(row.id)}
+                                                        disabled={
+                                                            busy || loading
+                                                        }
+                                                        onClick={() =>
+                                                            void openProduct(row.id)
+                                                        }
                                                     >
                                                         Открыть →
                                                     </button>
@@ -954,16 +1211,21 @@ export default function CatalogClient754() {
                                     </p>
                                 )}
 
-                                {!loading && data?.items.length === 0 && (
-                                    <p className="crm65-empty">
-                                        По выбранным фильтрам товаров нет.
-                                    </p>
-                                )}
+                                {!loading &&
+                                    data?.items.length === 0 && (
+                                        <p className="crm65-empty">
+                                            По выбранным фильтрам
+                                            товаров нет.
+                                        </p>
+                                    )}
 
                                 <div className={styles.footer}>
                                     <span className={styles.muted}>
                                         {data && data.total > 0
-                                            ? `${(data.page - 1) * 25 + 1}–${Math.min(data.page * 25, data.total)} из ${data.total}`
+                                            ? `${(data.page - 1) * 25 + 1}–${Math.min(
+                                                data.page * 25,
+                                                data.total
+                                            )} из ${data.total}`
                                             : "0 товаров"}
                                     </span>
 
@@ -972,30 +1234,43 @@ export default function CatalogClient754() {
                                             type="button"
                                             className="crm65-secondary"
                                             disabled={
-                                                loading || busy
-                                                || !data || data.page <= 1
+                                                loading ||
+                                                busy ||
+                                                !data ||
+                                                data.page <= 1
                                             }
-                                            onClick={() => setPage(
-                                                Math.max(1, (data?.page ?? 1) - 1)
-                                            )}
+                                            onClick={() =>
+                                                setPage(
+                                                    Math.max(
+                                                        1,
+                                                        (data?.page ?? 1) - 1
+                                                    )
+                                                )
+                                            }
                                         >
                                             ← Назад
                                         </button>
 
                                         <span>
-                                            {data?.page ?? 1} / {data?.page_count ?? 1}
+                                            {data?.page ?? 1}
+                                            {" / "}
+                                            {data?.page_count ?? 1}
                                         </span>
 
                                         <button
                                             type="button"
                                             className="crm65-secondary"
                                             disabled={
-                                                loading || busy
-                                                || !data || data.page >= data.page_count
+                                                loading ||
+                                                busy ||
+                                                !data ||
+                                                data.page >= data.page_count
                                             }
-                                            onClick={() => setPage(
-                                                (data?.page ?? 1) + 1
-                                            )}
+                                            onClick={() =>
+                                                setPage(
+                                                    (data?.page ?? 1) + 1
+                                                )
+                                            }
                                         >
                                             Далее →
                                         </button>
@@ -1004,8 +1279,10 @@ export default function CatalogClient754() {
                             </div>
 
                             <p className="crm65-muted">
-                                Цены UA_RETAIL с учётом действующих акций.
-                                Свободный остаток рассчитан за вычетом резервов.
+                                Цены UA_RETAIL с учётом
+                                действующих акций.
+                                Свободный остаток рассчитан
+                                за вычетом резервов.
                             </p>
                         </>
                     )}
