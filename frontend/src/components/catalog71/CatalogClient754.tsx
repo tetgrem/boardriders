@@ -6,7 +6,6 @@ import {
     useEffect,
     useRef,
     useState,
-    type FormEvent,
 } from "react";
 
 import { useRouter } from "next/navigation";
@@ -14,10 +13,9 @@ import { crm, CrmError, money, when } from "@/lib/crm65/client";
 import { productImageUrl } from "@/lib/media";
 import LiveSearch from "@/components/crm65/LiveSearch";
 import Directories71 from "./Directories71";
-import { catalogSlug71 } from "./catalogSlug71";
+import type { EditorContext7543, EditorResponse7543 } from "./Commerce7543";
 
 import ProductEditor71, {
-    Panel,
     type Lookups,
     type Product,
 } from "./ProductEditor71";
@@ -40,8 +38,6 @@ const styles = {
     positive: "catalog754-positive",
     warning: "catalog754-warning",
     footer: "catalog754-footer",
-    createLayout: "catalog754-create-layout",
-    guide: "catalog754-guide",
 };
 
 type ProductRow = {
@@ -201,7 +197,7 @@ export default function CatalogClient754() {
     >("products");
 
     const [screen, setScreen] = useState<
-        "list" | "create" | "edit"
+        "list" | "edit"
     >("list");
 
     const [lookups, setLookups] =
@@ -213,10 +209,12 @@ export default function CatalogClient754() {
     const [product, setProduct] =
         useState<Product | null>(null);
 
+    const [commerceContext, setCommerceContext] =
+        useState<EditorContext7543 | null>(null);
+
     const [dirty, setDirty] = useState(false);
     const [editorReset, setEditorReset] = useState(0);
 
-    const [newName, setNewName] = useState("");
     const [query, setQuery] = useState("");
     const [draftQuery, setDraftQuery] = useState("");
 
@@ -344,10 +342,7 @@ export default function CatalogClient754() {
         tab,
     ]);
 
-    const hasUnsavedChanges =
-        (screen === "edit" && dirty) ||
-        (screen === "create" &&
-            newName.trim() !== "");
+    const hasUnsavedChanges = screen === "edit" && dirty;
 
     useEffect(() => {
         if (!hasUnsavedChanges) {
@@ -434,7 +429,7 @@ export default function CatalogClient754() {
 
         setDirty(false);
         setProduct(null);
-        setNewName("");
+        setCommerceContext(null);
         setScreen("list");
         setError(null);
         setNotice(null);
@@ -442,46 +437,46 @@ export default function CatalogClient754() {
 
     async function openProduct(id: number) {
         await execute(async () => {
-            const result = await crm<Product>(
-                `catalog/products/${id}`
+            const result = await crm<EditorResponse7543>(
+                `catalog/products/${id}/editor`
             );
 
-            setProduct(result);
+            if (!result.product) {
+                throw new Error("Товар не найден.");
+            }
+
+            setProduct(result.product);
+            setCommerceContext(result.context);
             setDirty(false);
+            setEditorReset(value => value + 1);
             setScreen("edit");
         });
     }
 
-    async function createProduct(
-        event: FormEvent<HTMLFormElement>
-    ) {
-        event.preventDefault();
-
-        const name = newName.trim();
-
-        if (!name) {
-            return;
-        }
-
+    async function openNewProduct() {
         await execute(async () => {
-            const result = await crm<Product>(
-                "catalog/products",
-                {
-                    method: "POST",
-                    body: {
-                        name,
-                    },
-                }
+            const result = await crm<EditorResponse7543>(
+                "catalog/editor"
             );
 
-            setProduct(result);
-            setNewName("");
+            const emptyProduct: Product = {
+                id: 0,
+                revision: 0,
+                status: "draft",
+                brand_id: null,
+                audience_ids: [],
+                translations: [],
+                categories: [],
+                attributes: [],
+                variants: [],
+                images: [],
+            };
+
+            setProduct(emptyProduct);
+            setCommerceContext(result.context);
             setDirty(false);
+            setEditorReset(value => value + 1);
             setScreen("edit");
-
-            setNotice("Черновик товара создан.");
-
-            reloadList();
         });
     }
 
@@ -489,30 +484,40 @@ export default function CatalogClient754() {
         action: string,
         values: Record<string, unknown>
     ) {
-        if (!product) {
-            return;
-        }
+        if (!product) return;
 
         const current = product;
 
         await execute(async () => {
-            const updated = await crm<Product>(
-                `catalog/products/${current.id}/change`,
+            if (action !== "editor_save") {
+                throw new Error(
+                    "Неподдерживаемый способ сохранения товара."
+                );
+            }
+
+            const result = await crm<EditorResponse7543>(
+                "catalog/editor-save",
                 {
                     method: "POST",
-                    body: {
-                        action,
-                        expected_revision:
-                        current.revision,
-                        ...values,
-                    },
+                    body: values,
                 }
             );
 
-            setProduct(updated);
+            if (!result.product) {
+                throw new Error(
+                    "Сервер не вернул сохранённый товар."
+                );
+            }
 
-            setNotice("Изменения сохранены.");
-
+            setProduct(result.product);
+            setCommerceContext(result.context);
+            setDirty(false);
+            setEditorReset(value => value + 1);
+            setNotice(
+                current.id === 0
+                    ? "Товар успешно создан."
+                    : "Изменения сохранены."
+            );
             reloadList();
         });
     }
@@ -573,7 +578,9 @@ export default function CatalogClient754() {
             item => item.locale === "uk"
         )?.name ??
         (product
-            ? `Товар #${product.id}`
+            ? product.id === 0
+                ? "Новый товар"
+                : `Товар #${product.id}`
             : "Карточка товара");
 
     return (
@@ -586,11 +593,11 @@ export default function CatalogClient754() {
                     </p>
 
                     <h1>
-                        {screen === "create"
-                            ? "Создание товара"
-                            : screen === "edit"
-                                ? "Редактирование товара"
-                                : "Управление каталогом"}
+                        {screen === "list"
+                            ? "Управление каталогом"
+                            : product?.id === 0
+                                ? "Создание товара"
+                                : "Редактирование товара"}
                     </h1>
 
                     <p className="crm65-muted">
@@ -637,13 +644,7 @@ export default function CatalogClient754() {
                                     type="button"
                                     className="crm65-primary"
                                     disabled={busy || !lookups}
-                                    onClick={() => {
-                                        setNewName("");
-                                        setDirty(false);
-                                        setScreen("create");
-                                        setError(null);
-                                        setNotice(null);
-                                    }}
+                                    onClick={() => void openNewProduct()}
                                 >
                                     + Создать товар
                                 </button>
@@ -671,85 +672,15 @@ export default function CatalogClient754() {
                 </p>
             )}
 
-            {screen === "create" ? (
-                <div className={styles.createLayout}>
-                    <Panel title="Основная информация">
-                        <form
-                            className="catalog71-form"
-                            onSubmit={createProduct}
-                        >
-                            <label>
-                                Название товара UK
-
-                                <input
-                                    required
-                                    maxLength={255}
-                                    value={newName}
-                                    disabled={busy}
-                                    placeholder="Например, Nike Air Force 1"
-                                    onChange={event =>
-                                        setNewName(
-                                            event.target.value
-                                        )
-                                    }
-                                />
-                            </label>
-
-                            <label>
-                                Slug — автоматически
-
-                                <input
-                                    readOnly
-                                    className="catalog71-generated"
-                                    value={
-                                        catalogSlug71(newName)
-                                    }
-                                    placeholder="Формируется из названия"
-                                />
-                            </label>
-
-                            <button
-                                type="submit"
-                                className="crm65-primary"
-                                disabled={
-                                    busy ||
-                                    !newName.trim()
-                                }
-                            >
-                                {busy
-                                    ? "Создаём..."
-                                    : "Продолжить →"}
-                            </button>
-                        </form>
-                    </Panel>
-
-                    <aside className={styles.guide}>
-                        <h3>Новый товар</h3>
-
-                        <p>
-                            После создания черновика
-                            откроется полноценная
-                            карточка товара.
-                        </p>
-
-                        <ol>
-                            <li>Основная информация</li>
-                            <li>Бренд и категории</li>
-                            <li>Фотографии</li>
-                            <li>Характеристики</li>
-                            <li>Варианты и SKU</li>
-                            <li>Публикация</li>
-                        </ol>
-                    </aside>
-                </div>
-            ) : screen === "edit" ? (
-                product && lookups ? (
+            {screen === "edit" ? (
+                product && lookups && commerceContext ? (
                     <ProductEditor71
                         key={
                             `${product.id}-${product.revision}-${editorReset}`
                         }
                         product={product}
                         lookups={lookups}
+                        commerceContext={commerceContext}
                         busy={busy}
                         change={changeProduct}
                         onDirtyChange={setDirty}
