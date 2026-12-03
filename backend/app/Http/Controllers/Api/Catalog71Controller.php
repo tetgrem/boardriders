@@ -24,13 +24,82 @@ final class Catalog71Controller extends Controller
         $products->actor();
 
         $data = $request->validate([
-            'q' => ['sometimes', 'string', 'max:64'],
-            'status' => ['sometimes', 'in:all,draft,active,archived'],
-            'limit' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'before_id' => ['sometimes', 'integer', 'min:1'],
+            'q' => [
+                'sometimes',
+                'string',
+                'max:64',
+            ],
+
+            'status' => [
+                'sometimes',
+                'in:all,draft,active,archived',
+            ],
+
+            'limit' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                'max:50',
+            ],
+
+            'before_id' => [
+                'sometimes',
+                'integer',
+                'min:1',
+            ],
+
+            'view' => [
+                'sometimes',
+                'in:management',
+            ],
+
+            'page' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                'max:100000',
+            ],
+
+            'brand_id' => [
+                'sometimes',
+                'integer',
+                'min:1',
+            ],
+
+            'category_id' => [
+                'sometimes',
+                'integer',
+                'min:1',
+            ],
+
+            'audience_id' => [
+                'sometimes',
+                'integer',
+                'min:1',
+            ],
+
+            'stock_status' => [
+                'sometimes',
+                'in:all,in_stock,out_of_stock',
+            ],
+
+            'sort' => [
+                'sometimes',
+                'in:newest,updated,name_asc,name_desc,price_asc,price_desc,stock_asc,stock_desc',
+            ],
         ]);
 
-        return $this->run(fn () => $products->page($data));
+        if (($data['view'] ?? null) === 'management') {
+            return $this->run(
+                fn () => app(
+                    \App\Services\Catalog75\Catalog754ProductList::class
+                )->page($data)
+            );
+        }
+
+        return $this->run(
+            fn () => $products->page($data)
+        );
     }
 
     public function show(

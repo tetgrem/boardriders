@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { crm, when } from "@/lib/crm65/client";
 import { catalogSlug71 } from "./catalogSlug71";
+import { productImageUrl } from "@/lib/media";
 
 export type Translation = {
     locale: string;
@@ -128,13 +129,22 @@ export function submitForm(
 }
 
 export function Panel({
-                          title, children,
+                          title,
+                          children,
+                          sectionId,
+                          hidden = false,
                       }: {
     title: string;
     children: ReactNode;
+    sectionId?: string;
+    hidden?: boolean;
 }) {
     return (
-        <section className="crm65-panel catalog71-panel">
+        <section
+            className="crm65-panel catalog71-panel"
+            data-editor-section={sectionId}
+            hidden={hidden}
+        >
             <h2>{title}</h2>
             {children}
         </section>
@@ -266,6 +276,48 @@ function equal71(first: unknown, second: unknown): boolean {
     return JSON.stringify(first) === JSON.stringify(second);
 }
 
+const editorSections754 = [
+    {
+        id: "general",
+        number: "01",
+        title: "Основная информация",
+        description: "Статус, бренд, категории",
+    },
+    {
+        id: "translations",
+        number: "02",
+        title: "Описание и SEO",
+        description: "Название, тексты, переводы",
+    },
+    {
+        id: "images",
+        number: "03",
+        title: "Фотографии",
+        description: "Главное фото и галерея",
+    },
+    {
+        id: "attributes",
+        number: "04",
+        title: "Характеристики",
+        description: "Свойства товара",
+    },
+    {
+        id: "variants",
+        number: "05",
+        title: "Варианты и SKU",
+        description: "Размеры и модификации",
+    },
+    {
+        id: "history",
+        number: "06",
+        title: "История изменений",
+        description: "Защищённый аудит",
+    },
+] as const;
+
+type EditorSection754 =
+    typeof editorSections754[number]["id"];
+
 export default function ProductEditor71({
                                             product,
                                             lookups,
@@ -282,6 +334,8 @@ export default function ProductEditor71({
     onDiscard: () => void;
 }) {
     const [locale, setLocale] = useState("uk");
+    const [activeSection, setActiveSection] =
+        useState<EditorSection754>("general");
     const [preparing, setPreparing] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -369,7 +423,44 @@ export default function ProductEditor71({
 
         if (locked) return;
 
-        const form = new FormData(event.currentTarget);
+        const element = event.currentTarget;
+
+        const invalid = element.querySelector<
+            HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >(
+            "input:invalid, select:invalid, textarea:invalid"
+        );
+
+        if (invalid) {
+            const sectionId = invalid
+                .closest("[data-editor-section]")
+                ?.getAttribute("data-editor-section");
+
+            const section = editorSections754.find(
+                item => item.id === sectionId
+            );
+
+            if (section) {
+                setActiveSection(section.id);
+            }
+
+            if (invalid.name.startsWith("uk_")) {
+                setLocale("uk");
+            }
+
+            setError(
+                "Проверьте обязательные поля и корректность введённых данных."
+            );
+
+            window.requestAnimationFrame(() => {
+                invalid.focus();
+                invalid.reportValidity();
+            });
+
+            return;
+        }
+
+        const form = new FormData(element);
         const changes: Change71[] = [];
 
         setPreparing(true);
@@ -705,10 +796,58 @@ export default function ProductEditor71({
             className="catalog71-editor catalog71-unified"
             onSubmit={(event) => void saveAll(event)}
             onChange={markDirty}
+            noValidate
         >
-            <fieldset disabled={locked} className="catalog71-fieldset">
+            <div className="catalog754-editor-layout">
 
-                <Panel title={`Товар #${product.id}`}>
+                <aside className="catalog754-editor-sidebar">
+                    <div className="catalog754-editor-nav-head">
+                        Редактор товара
+                    </div>
+
+                    {editorSections754.map(section => (
+                        <button
+                            key={section.id}
+                            type="button"
+                            disabled={locked}
+                            aria-pressed={activeSection === section.id}
+                            className={
+                                activeSection === section.id
+                                    ? "active"
+                                    : ""
+                            }
+                            onClick={() => setActiveSection(section.id)}
+                        >
+                    <span className="catalog754-editor-number">
+                        {section.number}
+                    </span>
+
+                            <span>
+                        <strong>{section.title}</strong>
+                        <small>{section.description}</small>
+                    </span>
+                        </button>
+                    ))}
+
+                    <div className="catalog754-editor-coming">
+                        <strong>Цены и склад</strong>
+
+                        <small>
+                            Подключаются в блоке 75.4.3
+                        </small>
+                    </div>
+                </aside>
+
+                <fieldset
+                    disabled={locked}
+                    className="catalog71-fieldset"
+                >
+
+                    <Panel
+                        title={`Товар #${product.id}`}
+                        sectionId="general"
+                        hidden={activeSection !== "general"}
+                    >
                     <p className="crm65-muted">
                         Ревизия: {product.revision}
                     </p>
@@ -726,7 +865,7 @@ export default function ProductEditor71({
                         Новый статус применяется при общем сохранении.
                     </p>
                 </Panel>
-                <Panel title="Разделы магазина">
+                    <Panel title="Разделы магазина" sectionId="general" hidden={activeSection !== "general"}>
 
                     <p className="crm65-muted">
                         Выберите разделы, в которых должен
@@ -782,7 +921,7 @@ export default function ProductEditor71({
                     </p>
 
                 </Panel>
-                <Panel title="Бренд и категории">
+                    <Panel title="Бренд и категории" sectionId="general" hidden={activeSection !== "general"}>
                     <label>
                         Бренд
                         <select name="brand_id" defaultValue={product.brand_id ?? ""}>
@@ -846,7 +985,7 @@ export default function ProductEditor71({
                     </label>
                 </Panel>
 
-                <Panel title="Описание и SEO">
+                    <Panel title="Описание и SEO" sectionId="translations" hidden={activeSection !== "translations"}>
                     <div className="catalog71-tabs">
                         {languages.map((language) => (
                             <button
@@ -876,7 +1015,7 @@ export default function ProductEditor71({
                     ))}
                 </Panel>
 
-                <Panel title="Характеристики">
+                    <Panel title="Характеристики" sectionId="attributes" hidden={activeSection !== "attributes"}>
                     <div className="catalog71-grid">
                         {regularAttributes.map((attribute) => {
                             const old = product.attributes.find(
@@ -940,7 +1079,7 @@ export default function ProductEditor71({
                     </div>
                 </Panel>
 
-                <Panel title="Варианты товара">
+                    <Panel title="Варианты товара" sectionId="variants" hidden={activeSection !== "variants"}>
                     {product.variants.map((variant) => (
                         <div
                             key={variant.id}
@@ -1090,7 +1229,7 @@ export default function ProductEditor71({
                     </button>
                 </Panel>
 
-                <Panel title="Фотографии">
+                    <Panel title="Фотографии" sectionId="images" hidden={activeSection !== "images"}>
                     <div className="catalog71-images">
                         {product.images.map((image) => (
                             <div
@@ -1099,7 +1238,7 @@ export default function ProductEditor71({
                             >
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
-                                    src={image.url}
+                                    src={productImageUrl(image.url)}
                                     alt={image.alt_uk ?? ""}
                                     loading="lazy"
                                 />
@@ -1210,7 +1349,7 @@ export default function ProductEditor71({
                     </button>
                 </Panel>
 
-                <Panel title="История изменений">
+                    <Panel title="История изменений" sectionId="history" hidden={activeSection !== "history"}>
                     <button
                         type="button"
                         className="crm65-secondary"
@@ -1222,7 +1361,8 @@ export default function ProductEditor71({
                     {history && <AuditList items={history}/>}
                 </Panel>
 
-            </fieldset>
+                </fieldset>
+            </div>
 
             {error && (
                 <p className="crm65-error" role="alert">

@@ -3972,3 +3972,534 @@ button.crm74-metric:hover {
         padding: 12px;
     }
 }
+
+
+/* =========================================
+   BOARDRIDERS 75.4.2 — PRODUCT EDITOR
+   ========================================= */
+
+.catalog754-editor-layout {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+}
+
+.catalog754-editor-sidebar {
+    position: sticky;
+    top: 20px;
+    min-width: 0;
+
+    padding: 12px;
+
+    display: grid;
+    gap: 6px;
+
+    background: #1c2028;
+    border: 1px solid #303641;
+    border-radius: 12px;
+}
+
+.catalog754-editor-nav-head {
+    padding: 12px 10px 17px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #e8ecf3;
+}
+
+.catalog754-editor-sidebar > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    padding: 13px 11px;
+    width: 100%;
+    min-width: 0;
+
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+
+    color: #c0c9d6;
+    text-align: left;
+    cursor: pointer;
+
+    transition:
+            background .15s,
+            color .15s,
+            border-color .15s;
+}
+
+.catalog754-editor-sidebar > button:hover:not(:disabled) {
+    background: #252b34;
+}
+
+.catalog754-editor-sidebar > button.active {
+    color: #ff995f;
+    background: #382a26;
+    border-color: #654333;
+}
+
+.catalog754-editor-sidebar > button > span:last-child {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+
+.catalog754-editor-sidebar strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.catalog754-editor-sidebar small {
+    color: #909ba9;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.catalog754-editor-number {
+    flex: 0 0 32px;
+
+    width: 32px;
+    height: 32px;
+
+    display: grid;
+    place-items: center;
+
+    background: #282e38;
+    border-radius: 8px;
+
+    font-size: 12px;
+    font-weight: 700;
+    color: #a4adbc;
+}
+
+.catalog754-editor-sidebar > button.active
+.catalog754-editor-number {
+    background: #ed793d;
+    color: #ffffff;
+}
+
+.catalog754-editor-coming {
+    display: grid;
+    gap: 6px;
+
+    padding: 16px 12px;
+    margin-top: 12px;
+
+    border-top: 1px solid #303641;
+    color: #929ba7;
+}
+
+.catalog754-editor-layout .catalog71-fieldset {
+    min-width: 0;
+    align-content: start;
+}
+
+.catalog754-editor-layout .catalog71-panel {
+    padding: 24px;
+    border-radius: 12px;
+}
+
+.catalog754-editor-layout .catalog71-panel h2 {
+    margin-bottom: 18px;
+    font-size: 19px;
+}
+
+.catalog754-editor-layout .catalog71-variant {
+    background: #212630;
+    border: 1px solid #353d49;
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 12px;
+}
+
+.catalog754-editor-layout .catalog71-image {
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.catalog754-editor-layout .catalog71-image > img {
+    background: #f0f1f3;
+    object-fit: contain;
+}
+
+.catalog754-editor-layout [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 1000px) {
+    .catalog754-editor-layout {
+        grid-template-columns: 215px minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .catalog754-editor-sidebar small {
+        display: none;
+    }
+}
+
+@media (max-width: 760px) {
+    .catalog754-editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .catalog754-editor-sidebar {
+        position: static;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .catalog754-editor-nav-head,
+    .catalog754-editor-coming {
+        grid-column: 1 / -1;
+    }
+
+    .catalog754-editor-sidebar > button {
+        padding: 9px;
+        gap: 7px;
+    }
+
+    .catalog754-editor-number {
+        flex-basis: 26px;
+        width: 26px;
+        height: 26px;
+    }
+
+    .catalog754-editor-sidebar strong {
+        font-size: 11px;
+    }
+
+    .catalog754-editor-layout .catalog71-panel {
+        padding: 16px;
+    }
+}
+
+
+/* =============================================
+   BOARDRIDERS 75.4.2 — PRODUCT MANAGEMENT LIST
+   ============================================= */
+
+.catalog754-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* Statistics */
+
+.catalog754-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 12px;
+}
+
+.catalog754-stats button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 18px;
+    min-height: 100px;
+    background: #1c2028;
+    border: 1px solid #303641;
+    border-radius: 12px;
+    color: #eef1f5;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+
+.catalog754-stats button:hover:not(:disabled) {
+    background: #252a34;
+    border-color: #ff793e;
+}
+
+.catalog754-stats button span {
+    color: #a4adbc;
+    font-size: 12px;
+}
+
+.catalog754-stats button strong {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.catalog754-stats button:nth-child(2) strong {
+    color: #78cd9c;
+}
+
+.catalog754-stats button:nth-child(3) strong {
+    color: #e7aa69;
+}
+
+.catalog754-stats button:nth-child(4) strong {
+    color: #eb8383;
+}
+
+/* Search and filters */
+
+.catalog754-toolbar.catalog71-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 12px;
+    align-items: end;
+    padding: 18px;
+    background: #1c2028;
+    border: 1px solid #303641;
+    border-radius: 12px;
+}
+
+.catalog754-search {
+    grid-column: 1 / -1;
+}
+
+.catalog754-toolbar label {
+    min-width: 0;
+}
+
+.catalog754-toolbar select,
+.catalog754-toolbar input {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Table container */
+
+.catalog754-table-panel {
+    width: 100%;
+    min-width: 0;
+    background: #1c2028;
+    border: 1px solid #303641;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.catalog754-table-head,
+.catalog754-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 17px 18px;
+}
+
+.catalog754-table-head {
+    border-bottom: 1px solid #303641;
+}
+
+.catalog754-scroll {
+    width: 100%;
+    overflow-x: auto;
+}
+
+/* Product table */
+
+.catalog754-table {
+    width: 100%;
+    min-width: 1050px;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+}
+
+.catalog754-table th {
+    background: #232832;
+    color: #a1abb9;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    padding: 15px 12px;
+}
+
+.catalog754-table td {
+    padding: 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid #303641;
+}
+
+.catalog754-table tbody tr:hover td {
+    background: #242933;
+}
+
+.catalog754-table td:first-child {
+    width: 27%;
+    min-width: 240px;
+}
+
+.catalog754-table td:nth-child(2) {
+    width: 15%;
+    min-width: 130px;
+}
+
+.catalog754-table td:nth-child(3) {
+    min-width: 120px;
+}
+
+.catalog754-table td:nth-child(n+4) {
+    white-space: nowrap;
+}
+
+.catalog754-table small {
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    color: #9da8b8;
+}
+
+/* Product thumbnail */
+
+.catalog754-product {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.catalog754-product > div:last-child {
+    min-width: 0;
+}
+
+.catalog754-photo {
+    flex: 0 0 64px;
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
+    max-width: 64px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: #e9ecf1;
+    border-radius: 8px;
+    color: #626d7c;
+    font-size: 10px;
+}
+
+.catalog754-photo img {
+    display: block;
+    width: 64px !important;
+    height: 64px !important;
+    max-width: 64px !important;
+    max-height: 64px !important;
+    object-fit: contain;
+}
+
+.catalog754-product-name {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f1f4f8;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.5;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.catalog754-product-name:hover:not(:disabled) {
+    color: #ff955e;
+}
+
+/* Product information */
+
+.catalog754-meta {
+    max-width: 220px;
+    overflow-wrap: anywhere;
+}
+
+.catalog754-price {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.catalog754-price strong {
+    font-size: 14px;
+    color: #f1f4f8;
+}
+
+.catalog754-price s {
+    color: #929ba9;
+    font-size: 11px;
+}
+
+.catalog754-muted {
+    color: #a4adbc;
+    font-size: 12px;
+}
+
+.catalog754-positive {
+    color: #78cd9c;
+}
+
+.catalog754-warning,
+.catalog754-table small.catalog754-warning {
+    color: #e7aa69;
+}
+
+.catalog754-footer {
+    border-top: 1px solid #303641;
+}
+
+/* Create product screen */
+
+.catalog754-create-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+    gap: 20px;
+}
+
+.catalog754-guide {
+    padding: 22px;
+    background: #1c2028;
+    border: 1px solid #303641;
+    border-radius: 12px;
+}
+
+.catalog754-guide h3 {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 12px;
+}
+
+.catalog754-guide p {
+    color: #a4adbc;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.catalog754-guide ol {
+    padding-left: 22px;
+    margin-top: 12px;
+    list-style: decimal;
+    color: #c4cbd5;
+    font-size: 13px;
+    line-height: 2.3;
+}
+
+.catalog754-guide li::marker {
+    color: #ff793e;
+    font-weight: 600;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+    .catalog754-create-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 700px) {
+    .catalog754-stats,
+    .catalog754-toolbar.catalog71-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

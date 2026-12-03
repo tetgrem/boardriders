@@ -312,7 +312,21 @@ async function proxy(request: Request, context: Context, method: "GET" | "POST")
   const query = new URLSearchParams();
   if (method === "GET") {
     for (const [key, value] of incoming.searchParams) {
-      if (!allowedFilters.has(key) || query.has(key) || value.length > 64) {
+      const catalogFilter =
+          path === "catalog71/products"
+          && [
+            "view",
+            "brand_id",
+            "category_id",
+            "audience_id",
+            "sort",
+          ].includes(key);
+
+      if (
+          (!allowedFilters.has(key) && !catalogFilter)
+          || query.has(key)
+          || value.length > 64
+      ) {
         return NextResponse.json({ message: "Invalid filter" }, { status: 422 });
       }
       query.set(key, value);
